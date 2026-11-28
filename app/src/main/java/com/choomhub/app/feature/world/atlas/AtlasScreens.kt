@@ -178,7 +178,7 @@ fun AtlasScreen(contentPadding: PaddingValues, onOpenMeetup: (String) -> Unit, o
                         Modifier.clip(MaterialTheme.shapes.small).border(1.dp, colors.candle.copy(alpha = 0.4f), MaterialTheme.shapes.small)
                             .clickable(role = Role.Button, onClickLabel = "Search for this place on Google") {
                                 scope.launch {
-                                    pin.link?.let { runCatching { uriHandler.openUri(it) }; return@launch }
+                                    pin.link?.let { runCatching { uriHandler.openUri(viewModel.searchFor(it)) }; return@launch }
                                     val address = pin.address ?: viewModel.addressOf(pin.lat.toDouble(), pin.lon.toDouble())
                                     runCatching { uriHandler.openUri(PlaceRules.googleSearch(pin.name.orEmpty(), address, pin.lat.toDouble(), pin.lon.toDouble())) }
                                 }
@@ -187,7 +187,7 @@ fun AtlasScreen(contentPadding: PaddingValues, onOpenMeetup: (String) -> Unit, o
                             .testTag("atlas_search"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(if (pin.link != null) "OPEN IN MAPS" else "SEARCH ON GOOGLE", style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 9.sp), color = colors.candle)
+                        Text("SEARCH ON GOOGLE", style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 9.sp), color = colors.candle)
                         Spacer(Modifier.width(6.dp))
                         Icon(PointIcons.OpenOut, contentDescription = null, tint = colors.candle, modifier = Modifier.size(13.dp))
                     }

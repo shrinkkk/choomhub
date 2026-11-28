@@ -3,7 +3,9 @@ package com.choomhub.app.data.place
 import com.choomhub.app.domain.model.FoodStop
 import com.choomhub.app.domain.model.MeetupRules
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -63,15 +65,42 @@ class PlaceRulesTest {
     }
 
     @Test
-    fun bothSearchesMergeWithoutRepeatsNearestFirst() {
-        val gk = FoundPlace(28.5551, 77.2432, "California Burrito", "Greater Kailash")
-        val rohini = FoundPlace(28.7158, 77.1150, "California Burrito", "Sector 7, Rohini")
-        val gkAgain = FoundPlace(28.5553, 77.2434, "California Burrito", "GK, Delhi")
-        assertEquals(listOf(gk, rohini), PlaceRules.merge(listOf(gk), listOf(rohini, gkAgain), near = null))
-        // From Shalimar Bagh, Rohini's is nearer.
-        assertEquals(listOf(rohini, gk), PlaceRules.merge(listOf(gk), listOf(rohini, gkAgain), near = 28.7168 to 77.1615))
+    fun thePhonesResultsComeFirstAndOpenStreetMapOnlyAddsRealMatches() {
+        val phone = FoundPlace(28.6431, 77.1203, "Vishal Mall", "Najafgarh Road, Rajouri Garden, Delhi 110027")
+        val enclave = FoundPlace(28.6502, 77.1201, "Vishal Enclave", "Rajouri Garden, Delhi")
+        val wave = FoundPlace(28.6420, 77.1215, "Wave", "Rajouri Garden, Delhi")
+        val osmMall = FoundPlace(28.6433, 77.1205, "Vishal Mega Mall", "Najafgarh Road, Rajouri Garden")
+        // The phone's in its own order; only real matches from OpenStreetMap, the same spot once.
+        assertEquals(listOf(phone), PlaceRules.merge(listOf(phone), listOf(enclave, wave, osmMall), "vishal mall, rajouri garden"))
+        assertEquals(listOf(phone), PlaceRules.merge(listOf(phone), listOf(enclave, wave), "Vishal Mall"))
+        // A chain: OpenStreetMap's outlets fill in after the phone's.
+        val hut1 = FoundPlace(28.70, 77.10, "Pizza Hut", "Sector 10, Rohini")
+        val hut2 = FoundPlace(28.55, 77.25, "Pizza Hut", "Nehru Place")
+        val hutCafe = FoundPlace(28.60, 77.20, "Hut Cafe", "Saket")
+        assertEquals(listOf(hut1, hut2), PlaceRules.merge(listOf(hut1), listOf(hut2, hutCafe), "pizza hut"))
         val many = (0 until 30).map { FoundPlace(28.5 + it * 0.01, 77.1, "Pizza Hut", null) }
-        assertEquals(PlaceRules.MAX_RESULTS, PlaceRules.merge(many, emptyList(), null).size)
+        assertEquals(PlaceRules.MAX_RESULTS, PlaceRules.merge(emptyList(), many, "pizza hut").size)
+    }
+
+    @Test
+    fun aMatchNeedsTheTypedWordsInItsNameOrItsArea() {
+        assertTrue(PlaceRules.matches("vishal mega mall rajouri garden", FoundPlace(0.0, 0.0, "Vishal Mega Mall", "Rajouri Garden, Delhi")))
+        assertFalse(PlaceRules.matches("vishal mall", FoundPlace(0.0, 0.0, "Vishal Enclave", "Rajouri Garden")))
+        // The area alone isn't a match.
+        assertFalse(PlaceRules.matches("rajouri garden", FoundPlace(0.0, 0.0, "Wave", "Rajouri Garden")))
+        assertTrue(PlaceRules.matches("California Burrito, Delhi", FoundPlace(0.0, 0.0, "California Burrito", "Lala Lajpat Rai Marg")))
+    }
+
+    @Test
+    fun aMapsLinkBecomesAGoogleSearchForThatPlace() {
+        val link = "https://www.google.com/maps/place/Vishal+Mega+Mall,+Rajouri+Garden/@28.64,77.11,17z/data=!4m6!3m5!1s0x390d0363c1b2b2b3:0x2a1b3c4d5e6f7081!8m2!3d28.6431!4d77.1203"
+        assertEquals("3034085076958670977", MapsLink.cid(link))
+        assertEquals("https://www.google.com/search?q=Vishal+Mega+Mall%2C+Rajouri+Garden&ludocid=3034085076958670977", PlaceRules.searchFromLink(link))
+        assertEquals("123456", MapsLink.cid("https://maps.google.com/?cid=123456"))
+        // A bare dropped pin has nothing to search: the link as it is.
+        assertEquals("https://www.google.com/maps/@28.61,77.20,15z", PlaceRules.searchFromLink("https://www.google.com/maps/@28.61,77.20,15z"))
+        // An id past the top of a signed long still reads right.
+        assertEquals("18446744073709551615", MapsLink.cid("https://maps.google.com/maps?q=X&ftid=0x1:0xffffffffffffffff"))
     }
 
     @Test

@@ -34,6 +34,16 @@ object MapsLink {
         return google && (h.startsWith("maps.") || runCatching { URI(url).path.orEmpty() }.getOrDefault("").startsWith("/maps"))
     }
 
+    /**
+     * Google's own id for the business (its "CID"), when the link carries it: the second half of
+     * the 0x...:0x... in the link's data or ftid, or a cid=, as a plain number.
+     */
+    fun cid(url: String): String? {
+        query(url)["cid"]?.takeIf { it.all(Char::isDigit) && it.isNotEmpty() }?.let { return it }
+        val hex = Regex("0x[0-9a-fA-F]+:0x([0-9a-fA-F]{1,16})").find(url)?.groupValues?.get(1) ?: return null
+        return runCatching { java.lang.Long.toUnsignedString(java.lang.Long.parseUnsignedLong(hex, 16)) }.getOrNull()
+    }
+
     private val coords = Regex("^\\s*(-?\\d{1,2}\\.\\d+)\\s*,\\s*(-?\\d{1,3}\\.\\d+)\\s*$")
 
     private fun decode(s: String) = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s).trim()
@@ -45,7 +55,7 @@ object MapsLink {
      * What a long link says. The place's own spot (!3d..!4d.. in the link's data) comes before the
      * map's centre (@lat,lon), which is only where the map was looking.
      */
-    fun parse(original: String, resolved: String = original): LinkedPlace {
+    fun parse(original: String, resolved: String = original, keep: String = original): LinkedPlace {
         val url = resolved
         var lat: Double? = null
         var lon: Double? = null
@@ -68,6 +78,6 @@ object MapsLink {
         val parts = fromPlace ?: fromQ
         val name = parts?.firstOrNull()?.takeIf { coords.find(it) == null }
         val address = parts?.drop(1)?.joinToString(", ")?.ifBlank { null }
-        return LinkedPlace(original, lat, lon, name, address)
+        return LinkedPlace(keep, lat, lon, name, address)
     }
 }

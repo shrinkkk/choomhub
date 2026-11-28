@@ -1064,7 +1064,7 @@ internal fun FindPanel(
             onDone = { if (link.isNotBlank()) onLink(link) },
             modifier = Modifier.fillMaxWidth().testTag("find_link"),
         )
-        Text("In Maps: open the place, tap Share, Copy link. Tapping it here will open that exact place.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint, modifier = Modifier.padding(top = 4.dp))
+        Text("In Maps: open the place, tap Share, Copy link. Tapping the place here then searches Google for that exact one.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint, modifier = Modifier.padding(top = 4.dp))
         TextButton({ if (link.isNotBlank() && !searching) onLink(link) }, Modifier.fillMaxWidth().testTag("find_use_link")) {
             OneLineText("USE THIS LINK", style = MaterialTheme.typography.labelLarge, color = colors.lavender)
         }

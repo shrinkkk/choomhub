@@ -127,8 +127,8 @@ class MeetupViewViewModel @Inject constructor(
      * before addresses were kept gets its address looked up from its pin first.
      */
     suspend fun searchUrl(name: String, address: String?, lat: Double?, lon: Double?, link: String? = null): String {
-        // A pasted Maps link is the exact place: it opens that.
-        if (link != null) return link
+        // A pasted Maps link: a Google search for the exact place it's to.
+        if (link != null) return placeFinder.searchFor(link)
         val known = address ?: if (lat != null && lon != null) placeFinder.addressOf(lat, lon) else null
         return PlaceRules.googleSearch(name, known, lat, lon)
     }

@@ -170,7 +170,7 @@ object MeetupRules {
     const val MAX_FOODS = 6
     const val MAX_FOOD_PHOTOS = 4
     const val MAX_REMARK = 200
-    const val MAX_LINK = 400
+    const val MAX_LINK = 1000
 
     /** A pasted link worth keeping: https only, and not too long. */
     fun cleanLink(link: String?): String? = link?.trim()?.takeIf { it.startsWith("https://") && it.length <= MAX_LINK && it.none(Char::isWhitespace) }

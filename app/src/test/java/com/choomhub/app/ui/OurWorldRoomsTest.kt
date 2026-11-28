@@ -436,12 +436,15 @@ class OurWorldRoomsTest {
         assertEquals("Vishal Mall", place.name)
         assertEquals(28.6431, place.lat!!, 1e-9)
         assertTrue(composeRule.onAllNodesWithTag("find_panel").fetchSemanticsNodes().isEmpty())
-        // On the date page, the place opens that exact link.
+        // On the date page, the place opens a Google search for the place the link is to.
         composeRule.onNodeWithTag("meetup_done").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         waitFor("screen_meetup_view")
         composeRule.onNodeWithTag("view_place_0").performClick()
-        composeRule.waitUntil(5_000) { org.robolectric.Shadows.shadowOf(composeRule.activity).peekNextStartedActivity() != null }
-        assertEquals(link, org.robolectric.Shadows.shadowOf(composeRule.activity).nextStartedActivity.dataString)
+        composeRule.waitUntil(15_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            org.robolectric.Shadows.shadowOf(composeRule.activity).peekNextStartedActivity() != null
+        }
+        assertEquals("https://www.google.com/search?q=Vishal+Mega+Mall%2C+Rajouri+Garden", org.robolectric.Shadows.shadowOf(composeRule.activity).nextStartedActivity.dataString)
     }
 
     @Test

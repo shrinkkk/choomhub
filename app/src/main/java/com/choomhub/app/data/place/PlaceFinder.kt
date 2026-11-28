@@ -14,6 +14,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import com.choomhub.app.domain.model.MeetupRules
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
@@ -57,7 +58,7 @@ class PlaceFinder @Inject constructor(@ApplicationContext private val context: C
         coroutineScope {
             val photon = async { runCatching { photon(text, bias) }.getOrDefault(emptyList()) }
             val phone = async { runCatching { geocoder(text) }.getOrDefault(emptyList()) }
-            PlaceRules.merge(photon.await(), phone.await(), bias)
+            PlaceRules.merge(phone.await(), photon.await(), text)
         }
     }
 
@@ -91,9 +92,16 @@ class PlaceFinder @Inject constructor(@ApplicationContext private val context: C
             doubleArrayOf(midLat, WEST, NORTH, midLon), doubleArrayOf(midLat, midLon, NORTH, EAST),
             doubleArrayOf(SOUTH, WEST, midLat, midLon), doubleArrayOf(SOUTH, midLon, midLat, EAST),
         )
-        val hits = boxes.map { b ->
+        // As it always asked first (what found Vishal Mall in Rajouri Garden): the name with
+        // Delhi, with New Delhi, and on its own; then each quarter for more of a chain's outlets.
+        val first = listOf("$text, Delhi", "$text, New Delhi", text).map { q ->
+            async { runCatching { geocoder.getFromLocationName(q, 5, SOUTH, WEST, NORTH, EAST).orEmpty() }.getOrDefault(emptyList()) }
+        }
+        val quarters = boxes.drop(1).map { b ->
             async { runCatching { geocoder.getFromLocationName(text, 5, b[0], b[1], b[2], b[3]).orEmpty() }.getOrDefault(emptyList()) }
-        }.awaitAll().flatten()
+        }
+        val hits = (first + quarters).awaitAll().flatten()
+            .ifEmpty { runCatching { geocoder.getFromLocationName("$text, Delhi", 5).orEmpty() }.getOrDefault(emptyList()) }
         hits.filter { it.latitude in SOUTH..NORTH && it.longitude in WEST..EAST }.map { a ->
             val address = (0..a.maxAddressLineIndex).mapNotNull { a.getAddressLine(it) }.joinToString(", ").ifBlank { null }
             FoundPlace(a.latitude, a.longitude, PlaceRules.title(text, a.featureName, address), address)
@@ -108,9 +116,23 @@ class PlaceFinder @Inject constructor(@ApplicationContext private val context: C
         val link = MapsLink.find(text) ?: return@withContext null
         if (!MapsLink.isMaps(link)) return@withContext null
         val resolved = if (MapsLink.isShort(link)) runCatching { follow(link) }.getOrNull() ?: link else link
-        val place = MapsLink.parse(link, resolved)
+        // Keep the long link when it fits: it has the place's name and Google's id for it, which
+        // a tap needs for its Google search (a short link would have to be followed again).
+        val keep = resolved.takeIf { it != link && it.length <= MeetupRules.MAX_LINK && MapsLink.isMaps(it) } ?: link
+        val place = MapsLink.parse(link, resolved, keep)
         // No address in the link: ask the phone what's at its spot.
         if (place.address == null && place.hasPin) place.copy(address = addressOf(place.lat!!, place.lon!!)) else place
+    }
+
+    /**
+     * What tapping a place with a pasted Maps link opens: a Google search for that place (see
+     * [PlaceRules.searchFromLink]), following a short link first to read the place from it.
+     */
+    suspend fun searchFor(link: String): String = withContext(Dispatchers.IO) {
+        val full = if (MapsLink.isShort(link)) runCatching { follow(link) }.getOrNull() ?: link else link
+        val url = PlaceRules.searchFromLink(full)
+        // Nothing to search for: the link itself, as it was pasted.
+        if (url == full) link else url
     }
 
     /** Follows redirects by hand (up to five), to see where a short link really goes. */
@@ -210,13 +232,38 @@ object PlaceRules {
     }
 
     /**
-     * Both searches together: Photon's first (it knows shops by name), then the phone's, the same
-     * spot once, the ones nearest [near] first when there's a [near].
+     * Both searches together: the phone's first, in its own order (it knows Delhi best), then
+     * OpenStreetMap's, but only the ones that really are what was typed ([matches]). The same spot
+     * once.
      */
-    fun merge(photon: List<FoundPlace>, phone: List<FoundPlace>, near: Pair<Double, Double>?): List<FoundPlace> {
-        val all = distinct(photon + phone)
-        val ordered = if (near == null) all else all.sortedBy { (it.lat - near.first) * (it.lat - near.first) + (it.lon - near.second) * (it.lon - near.second) }
-        return ordered.take(MAX_RESULTS)
+    fun merge(phone: List<FoundPlace>, photon: List<FoundPlace>, typed: String): List<FoundPlace> =
+        distinct(phone + photon.filter { matches(typed, it) }).take(MAX_RESULTS)
+
+    /**
+     * A name search result that's really what was typed: every word typed is in its name, apart
+     * from words that are in its address (the area: "vishal mall, rajouri garden" matches Vishal
+     * Mall in Rajouri Garden, but never Vishal Enclave or a Wave in Rajouri Garden).
+     */
+    fun matches(typed: String, place: FoundPlace): Boolean {
+        val name = words(place.name.orEmpty()).toSet()
+        val address = words(place.address.orEmpty()).toSet()
+        val asked = words(typed).filterNot { it in filler }
+        if (asked.isEmpty() || asked.none { it in name }) return false
+        return asked.all { it in name || it in address }
+    }
+
+    /**
+     * What tapping a place with a pasted Maps link opens: a Google search for the place the link
+     * is to (Google's own name and address for it, so the info panel and photos come up, pinned
+     * to that exact business with its id when the link has one). A link to a bare spot, with no
+     * name to search, opens as it is.
+     */
+    fun searchFromLink(link: String): String {
+        val p = MapsLink.parse(link)
+        val name = p.name ?: return link
+        val query = listOfNotNull(name, p.address).joinToString(", ")
+        val cid = MapsLink.cid(link)?.let { "&ludocid=$it" }.orEmpty()
+        return "https://www.google.com/search?q=" + URLEncoder.encode(query, "UTF-8") + cid
     }
 
     /** Photon's answer (GeoJSON) as places: each with its own name and an address made of the rest. */

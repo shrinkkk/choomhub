@@ -679,7 +679,7 @@ service cloud.firestore {
         // only a pin) and maybe a spot. Rules can't loop, so each slot is checked.
         function placeOk(p) {
           return p is map && p.keys().hasOnly(['name', 'lat', 'lon', 'address', 'link', 'cover'])
-            && (p.get('link', null) == null || (p.link is string && p.link.size() <= 400 && p.link.matches('^https://[^ ]+$')))
+            && (p.get('link', null) == null || (p.link is string && p.link.size() <= 1000 && p.link.matches('^https://[^ ]+$')))
             && (p.get('cover', null) == null || p.cover is bool)
             && p.get('name', '') is string && p.get('name', '').size() <= 80
             && (p.get('address', null) == null || (p.address is string && p.address.size() <= 160))
@@ -736,7 +736,7 @@ service cloud.firestore {
               && (d.get('lat', null) == null || (d.lat is number && d.lat >= -90 && d.lat <= 90))
               && (d.get('lon', null) == null || (d.lon is number && d.lon >= -180 && d.lon <= 180))
               && (d.get('remark', null) == null || (d.remark is string && d.remark.size() <= 200))
-              && (d.get('link', null) == null || (d.link is string && d.link.size() <= 400 && d.link.matches('^https://[^ ]+$')))
+              && (d.get('link', null) == null || (d.link is string && d.link.size() <= 1000 && d.link.matches('^https://[^ ]+$')))
               && d.scores is map && d.scores.size() <= 2
               && (d.scores.get(self(), null) == null || (d.scores[self()] is int && d.scores[self()] >= 1 && d.scores[self()] <= 10))
               && d.photos is list && d.photos.size() <= 4

@@ -81,6 +81,9 @@ class WorldViewModel @Inject constructor(
 
     /** The full address at a pin, for a Google search of a place logged before addresses were kept. */
     suspend fun addressOf(lat: Double, lon: Double): String? = placeFinder.addressOf(lat, lon)
+
+    /** A Google search for the place a pasted Maps link is to. */
+    suspend fun searchFor(link: String): String = placeFinder.searchFor(link)
 }
 
 @Serializable
@@ -326,7 +329,7 @@ class MeetupViewModel @Inject constructor(
             } else {
                 pin(f.index, linked.lat, linked.lon, linked.name, linked.address, linked.link)
             }
-            if (!linked.hasPin) _message.value = "Link saved: tapping the place opens it. It didn't say where on the map, so pin it yourself for the atlas."
+            if (!linked.hasPin) _message.value = "Link saved: tapping the place searches for it. It didn't say where on the map, so pin it yourself for the atlas."
         }
     }
 
