@@ -1,5 +1,6 @@
 package com.choomhub.app.core.designsystem.component
 
+import com.choomhub.app.domain.model.tidied
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,7 +151,7 @@ fun InkNameDialog(
 ) {
     val spacing = ChoomHubTheme.spacing
     var value by rememberSaveable { mutableStateOf(initial) }
-    val clean = value.replace(Regex("\\s+"), " ").trim()
+    val clean = value.tidied()
     val submit = { if (clean.isNotEmpty()) onConfirm(clean) }
     InkPanel(onDismissRequest, modifier) {
         InkPanelHeading(title, null, art)
@@ -229,6 +230,6 @@ fun InkTypeToConfirmDialog(
 
 /** Whether [typed] is [phrase], ignoring case and spacing. */
 fun typedPhraseMatches(typed: String, phrase: String): Boolean {
-    fun norm(s: String) = s.replace(Regex("\\s+"), " ").trim().lowercase()
+    fun norm(s: String) = s.tidied().lowercase()
     return norm(typed).isNotEmpty() && norm(typed) == norm(phrase)
 }

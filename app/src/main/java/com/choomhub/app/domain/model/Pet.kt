@@ -602,7 +602,7 @@ object PetRules {
         return Triple(traits, foods[0], foods[1])
     }
 
-    fun cleanName(input: String): String? = input.replace(Regex("\\s+"), " ").trim().take(MAX_NAME).ifEmpty { null }
+    fun cleanName(input: String): String? = input.tidied().take(MAX_NAME).ifEmpty { null }
 
     // --- Shop ---
 

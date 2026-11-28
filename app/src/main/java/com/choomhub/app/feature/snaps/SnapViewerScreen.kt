@@ -1,25 +1,21 @@
 package com.choomhub.app.feature.snaps
 
+import com.choomhub.app.core.designsystem.component.ScrollingPage
 import com.choomhub.app.core.designsystem.component.OneLineText
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -142,74 +138,65 @@ fun SnapViewerScreen(contentPadding: PaddingValues, viewModel: SnapViewerViewMod
             partner = state.partnerName ?: "they",
         )
     }
-    Box(Modifier.fillMaxSize().testTag("screen_snap"), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier
-                .widthIn(max = 600.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(contentPadding)
-                .padding(horizontal = spacing.screenGutter, vertical = spacing.lg),
-        ) {
-            val snap = state.snap
-            if (snap == null) {
-                Text(
-                    if (state.gone) "This snap is gone" else "Opening…",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textMain,
-                )
-                if (state.gone) {
-                    Text("It was deleted, or replaced by a newer one while nobody kept it.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                }
-                return@Column
-            }
-            val who = if (snap.fromMe) "From you" else "From ${state.partnerName ?: "them"}"
-            Text(who.uppercase(), style = ChoomHubTextStyles.Eyebrow, color = colors.textSecondary)
-            Text(stamp(snap.sentAt), style = MaterialTheme.typography.bodySmall, color = colors.textFaint)
-            Spacer(Modifier.height(spacing.md))
-            SnapPhoto(
-                image,
-                aspect = if (snap.width > 0 && snap.height > 0) snap.width.toFloat() / snap.height else 4f / 3f,
-                contentDescription = snap.caption ?: who,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().testTag("snap_image"),
-            )
-            if (snap.caption != null) {
-                Spacer(Modifier.height(spacing.md))
-                Text(snap.caption, style = ChoomHubTextStyles.Handwritten, color = colors.textMain)
-            }
-            Spacer(Modifier.height(spacing.md))
-            if (snap.fromMe) {
-                Text(
-                    snap.partnerReaction?.let { "${state.partnerName ?: "They"} reacted $it" } ?: "No reaction yet",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                    modifier = Modifier.testTag("snap_their_reaction"),
-                )
-            } else {
-                QuickReactionRow(quick, snap.myReaction, onReact = viewModel::react, onMore = { menuOpen = true })
-            }
-            Spacer(Modifier.height(spacing.xl))
-            val keptNames = state.collections.filter { it.id in snap.collections }.map { it.name }
+    ScrollingPage(contentPadding, Modifier.testTag("screen_snap")) {
+        val snap = state.snap
+        if (snap == null) {
             Text(
-                if (keptNames.isEmpty()) "Not kept yet" else "Kept in ${keptNames.joinToString(", ")}",
+                if (state.gone) "This snap is gone" else "Opening…",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textMain,
+            )
+            if (state.gone) {
+                Text("It was deleted, or replaced by a newer one while nobody kept it.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+            }
+            return@ScrollingPage
+        }
+        val who = if (snap.fromMe) "From you" else "From ${state.partnerName ?: "them"}"
+        Text(who.uppercase(), style = ChoomHubTextStyles.Eyebrow, color = colors.textSecondary)
+        Text(stamp(snap.sentAt), style = MaterialTheme.typography.bodySmall, color = colors.textFaint)
+        Spacer(Modifier.height(spacing.md))
+        SnapPhoto(
+            image,
+            aspect = if (snap.width > 0 && snap.height > 0) snap.width.toFloat() / snap.height else 4f / 3f,
+            contentDescription = snap.caption ?: who,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().testTag("snap_image"),
+        )
+        if (snap.caption != null) {
+            Spacer(Modifier.height(spacing.md))
+            Text(snap.caption, style = ChoomHubTextStyles.Handwritten, color = colors.textMain)
+        }
+        Spacer(Modifier.height(spacing.md))
+        if (snap.fromMe) {
+            Text(
+                snap.partnerReaction?.let { "${state.partnerName ?: "They"} reacted $it" } ?: "No reaction yet",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
-                modifier = Modifier.testTag("snap_kept_in"),
+                modifier = Modifier.testTag("snap_their_reaction"),
             )
-            Spacer(Modifier.height(spacing.sm))
-            ChoomHubSecondaryButton(
-                text = if (snap.isKept) "Change collections" else "Keep it",
-                onClick = { picking = true },
-                modifier = Modifier.fillMaxWidth().testTag("snap_keep"),
-            )
-            Text(
-                "Kept snaps hang in Our World → Memory Lane and are never replaced.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textFaint,
-                modifier = Modifier.padding(top = spacing.sm),
-            )
+        } else {
+            QuickReactionRow(quick, snap.myReaction, onReact = viewModel::react, onMore = { menuOpen = true })
         }
+        Spacer(Modifier.height(spacing.xl))
+        val keptNames = state.collections.filter { it.id in snap.collections }.map { it.name }
+        Text(
+            if (keptNames.isEmpty()) "Not kept yet" else "Kept in ${keptNames.joinToString(", ")}",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+            modifier = Modifier.testTag("snap_kept_in"),
+        )
+        Spacer(Modifier.height(spacing.sm))
+        ChoomHubSecondaryButton(
+            text = if (snap.isKept) "Change collections" else "Keep it",
+            onClick = { picking = true },
+            modifier = Modifier.fillMaxWidth().testTag("snap_keep"),
+        )
+        Text(
+            "Kept snaps hang in Our World → Memory Lane and are never replaced.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textFaint,
+            modifier = Modifier.padding(top = spacing.sm),
+        )
     }
 }
 

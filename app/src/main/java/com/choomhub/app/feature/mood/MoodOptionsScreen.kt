@@ -1,21 +1,17 @@
 package com.choomhub.app.feature.mood
 
+import com.choomhub.app.core.designsystem.component.ScrollingPage
 import com.choomhub.app.core.designsystem.component.OneLineText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -105,53 +101,44 @@ fun MoodOptionsContent(
             modifier = Modifier.testTag("mood_options_restore_confirm"),
         ) { GothicMotifArt(GothicMotif.Candle, Modifier.size(88.dp)) }
     }
-    Box(Modifier.fillMaxSize().testTag("screen_mood_options"), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier
-                .widthIn(max = 600.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(contentPadding)
-                .padding(horizontal = spacing.screenGutter, vertical = spacing.lg),
-        ) {
-            Text("Mood list", style = MaterialTheme.typography.displaySmall, color = colors.textMain)
-            Text("shared by both of you", style = ChoomHubTextStyles.Handwritten, color = colors.pink)
-            Spacer(Modifier.height(spacing.xl))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ChoomHubTextField(
-                    value = state.input,
-                    onValueChange = onInputChange,
-                    label = "Add a mood",
-                    supportingText = state.error ?: "Up to 24 characters",
-                    isError = state.error != null,
-                    onDone = onAdd,
-                    modifier = Modifier.weight(1f).testTag("mood_option_input"),
-                )
-                TextButton(onClick = onAdd, modifier = Modifier.testTag("mood_option_add")) {
-                    OneLineText("ADD", style = MaterialTheme.typography.labelLarge, color = colors.lavender)
-                }
-            }
-            Spacer(Modifier.height(spacing.lg))
-            ChoomHubCard(
-                modifier = Modifier.fillMaxWidth(),
-                tone = CardTone.Calm,
-                contentPadding = PaddingValues(horizontal = spacing.lg, vertical = spacing.xs),
-            ) {
-                state.options.forEachIndexed { i, option ->
-                    OptionRow(option, onRemove = { onRemove(option.key) }, onColour = { colouring = option.key })
-                    if (i < state.options.lastIndex) HorizontalDivider(color = colors.outline.copy(alpha = 0.4f))
-                }
-            }
-            Spacer(Modifier.height(spacing.md))
-            Text(
-                "Changes show up on both phones. Removing a mood doesn't change anyone's current mood.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
+    ScrollingPage(contentPadding, Modifier.testTag("screen_mood_options")) {
+        Text("Mood list", style = MaterialTheme.typography.displaySmall, color = colors.textMain)
+        Text("shared by both of you", style = ChoomHubTextStyles.Handwritten, color = colors.pink)
+        Spacer(Modifier.height(spacing.xl))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ChoomHubTextField(
+                value = state.input,
+                onValueChange = onInputChange,
+                label = "Add a mood",
+                supportingText = state.error ?: "Up to 24 characters",
+                isError = state.error != null,
+                onDone = onAdd,
+                modifier = Modifier.weight(1f).testTag("mood_option_input"),
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                TextButton(onClick = { confirmRestore = true }, modifier = Modifier.testTag("mood_options_defaults")) {
-                    OneLineText("RESTORE DEFAULTS", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
-                }
+            TextButton(onClick = onAdd, modifier = Modifier.testTag("mood_option_add")) {
+                OneLineText("ADD", style = MaterialTheme.typography.labelLarge, color = colors.lavender)
+            }
+        }
+        Spacer(Modifier.height(spacing.lg))
+        ChoomHubCard(
+            modifier = Modifier.fillMaxWidth(),
+            tone = CardTone.Calm,
+            contentPadding = PaddingValues(horizontal = spacing.lg, vertical = spacing.xs),
+        ) {
+            state.options.forEachIndexed { i, option ->
+                OptionRow(option, onRemove = { onRemove(option.key) }, onColour = { colouring = option.key })
+                if (i < state.options.lastIndex) HorizontalDivider(color = colors.outline.copy(alpha = 0.4f))
+            }
+        }
+        Spacer(Modifier.height(spacing.md))
+        Text(
+            "Changes show up on both phones. Removing a mood doesn't change anyone's current mood.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            TextButton(onClick = { confirmRestore = true }, modifier = Modifier.testTag("mood_options_defaults")) {
+                OneLineText("RESTORE DEFAULTS", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
             }
         }
     }

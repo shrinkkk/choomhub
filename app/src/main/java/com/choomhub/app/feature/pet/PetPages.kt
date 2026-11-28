@@ -1,5 +1,6 @@
 package com.choomhub.app.feature.pet
 
+import com.choomhub.app.core.designsystem.component.TabBox
 import com.choomhub.app.domain.model.PetDiaryEntry
 import java.util.Locale
 import androidx.compose.ui.unit.sp
@@ -104,15 +105,7 @@ private fun dateFormat(pattern: String): DateTimeFormatter {
 @Composable
 private fun ShopTab(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = ChoomHubTheme.colors
-    Box(
-        modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (selected) colors.pink.copy(alpha = 0.14f) else colors.surface)
-            .border(1.dp, if (selected) colors.pink.copy(alpha = 0.6f) else colors.lavender.copy(alpha = 0.15f), MaterialTheme.shapes.medium)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(vertical = ChoomHubTheme.spacing.sm),
-        contentAlignment = Alignment.Center,
-    ) {
+    TabBox(selected, modifier, onClick) {
         OneLineText(label, MaterialTheme.typography.labelLarge, color = if (selected) colors.pink else colors.textSecondary, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }

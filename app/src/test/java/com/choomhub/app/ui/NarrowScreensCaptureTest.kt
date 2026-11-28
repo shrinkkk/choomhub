@@ -136,6 +136,7 @@ class NarrowScreensCaptureTest {
             if (page == "shop") {
                 listOf("Toys", "Furniture", "Outfits", "Decor").forEach { c ->
                     composeRule.onNodeWithTag("shop_tab_$c").performClick()
+                    composeRule.mainClock.advanceTimeBy(3_000)
                     capture("pet_shop_$c")
                 }
             }

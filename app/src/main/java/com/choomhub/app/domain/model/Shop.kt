@@ -131,7 +131,7 @@ object ShopRules {
     /** What you can spend: the points you've received minus what you've bought. */
     fun available(received: Int, purchases: List<Purchase>): Int = received - spent(purchases, byMe = true)
 
-    fun cleanName(input: String): String? = input.replace(Regex("\\s+"), " ").trim().take(MAX_NAME).ifEmpty { null }
+    fun cleanName(input: String): String? = input.tidied().take(MAX_NAME).ifEmpty { null }
 
     fun parsePrice(input: String): Result<Int> {
         val n = input.trim().toIntOrNull() ?: return Result.failure(IllegalArgumentException("How many points?"))

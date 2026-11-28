@@ -45,7 +45,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.choomhub.app.domain.model.FoodStop
 import com.choomhub.app.data.place.PlaceFinder
-import com.choomhub.app.data.place.PlaceRules
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,16 +121,9 @@ class MeetupViewViewModel @Inject constructor(
 
     fun foodPhoto(foodId: String, photoId: String): Flow<ByteArray?> = meetups.observeFoodPhoto(id, foodId, photoId)
 
-    /**
-     * A Google search for exactly this spot: its name and the address it was found at (or, with a pasted Google Maps link, that link). One logged
-     * before addresses were kept gets its address looked up from its pin first.
-     */
-    suspend fun searchUrl(name: String, address: String?, lat: Double?, lon: Double?, link: String? = null): String {
-        // A pasted Maps link: a Google search for the exact place it's to.
-        if (link != null) return placeFinder.searchFor(link)
-        val known = address ?: if (lat != null && lon != null) placeFinder.addressOf(lat, lon) else null
-        return PlaceRules.googleSearch(name, known, lat, lon)
-    }
+    /** A Google search for exactly this place (see [PlaceFinder.searchUrl]). */
+    suspend fun searchUrl(name: String, address: String?, lat: Double?, lon: Double?, link: String?): String =
+        placeFinder.searchUrl(name, address, lat, lon, link)
 
     val now: StateFlow<Instant> = ticker.ticks().onStart { emit(clock.instant()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), clock.instant())
@@ -296,27 +288,24 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
         val (fid, pid) = key.split("/").let { it.first() to it.last() }
         val food = ui?.foods?.firstOrNull { it.id == fid }
         val bytes by remember(key) { viewModel.foodPhoto(fid, pid) }.collectAsStateWithLifecycle(null)
-        Box(
-            Modifier.fillMaxSize().background(Color(0xF00B090F)).clickable(role = Role.Button, onClickLabel = "Close") { bigFood = null }.testTag("view_food_photo_big"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                SnapPhoto(bytes ?: food?.photos?.firstOrNull { it.id == pid }?.thumb, aspect = 1f, contentDescription = "Food photo", colorFilter = PolaroidFilter.colorFilter, modifier = Modifier.fillMaxWidth())
-                food?.stamps?.get(pid)?.let { FilmStamp(it, 24.sp, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp)) }
-            }
-        }
+        BigPhoto(bytes ?: food?.photos?.firstOrNull { it.id == pid }?.thumb, food?.stamps?.get(pid), "Food photo", "view_food_photo_big") { bigFood = null }
     }
     bigPhoto?.let { pid ->
         val bytes by remember(pid) { viewModel.photo(pid) }.collectAsStateWithLifecycle(null)
-        val thumb = ui?.meetup?.photos?.firstOrNull { it.id == pid }?.thumb
-        Box(
-            Modifier.fillMaxSize().background(Color(0xF00B090F)).clickable(role = Role.Button, onClickLabel = "Close") { bigPhoto = null }.testTag("view_photo_big"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                SnapPhoto(bytes ?: thumb, aspect = 1f, contentDescription = "Photo", colorFilter = PolaroidFilter.colorFilter, modifier = Modifier.fillMaxWidth())
-                ui?.meetup?.stamps?.get(pid)?.let { FilmStamp(it, 24.sp, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp)) }
-            }
+        BigPhoto(bytes ?: ui?.meetup?.photos?.firstOrNull { it.id == pid }?.thumb, ui?.meetup?.stamps?.get(pid), "Photo", "view_photo_big") { bigPhoto = null }
+    }
+}
+
+/** A photo filling the screen, over a dark veil; a tap anywhere closes it. */
+@Composable
+private fun BigPhoto(bytes: ByteArray?, stamp: String?, description: String, tag: String, onClose: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0xF00B090F)).clickable(role = Role.Button, onClickLabel = "Close", onClick = onClose).testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.fillMaxWidth().padding(16.dp)) {
+            SnapPhoto(bytes, aspect = 1f, contentDescription = description, colorFilter = PolaroidFilter.colorFilter, modifier = Modifier.fillMaxWidth())
+            stamp?.let { FilmStamp(it, 24.sp, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp)) }
         }
     }
 }

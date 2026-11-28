@@ -56,7 +56,6 @@ sealed interface SnapSendResult {
 }
 
 object SnapRules {
-    /** The reactions on offer; the rules and the push Worker accept only these. */
     /** The four quick reactions you start with; each of you can swap them for any emoji. */
     val QUICK_DEFAULT = listOf("\uD83D\uDDA4", "\uD83D\uDE2D", "\uD83D\uDE22", "\uD83D\uDD25")
     const val QUICK_COUNT = 4
@@ -137,10 +136,10 @@ object SnapRules {
     const val MAX_THUMB_BYTES = 60_000
 
     fun cleanCaption(input: String?): String? =
-        input?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_CAPTION)?.ifEmpty { null }
+        input?.tidied()?.take(MAX_CAPTION)?.ifEmpty { null }
 
     fun cleanCollectionName(input: String): String? =
-        input.replace(Regex("\\s+"), " ").trim().take(MAX_COLLECTION_NAME).ifEmpty { null }
+        input.tidied().take(MAX_COLLECTION_NAME).ifEmpty { null }
 
     /**
      * Whether [snap] is its sender's current snap (their newest), judged from [recent], the

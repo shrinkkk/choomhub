@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -103,10 +102,7 @@ internal fun FoodEditor(
                 },
                 modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.testTag("food_name_$index"),
             )
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Remove this place", onClick = onRemove).testTag("food_remove_$index"),
-                contentAlignment = Alignment.Center,
-            ) { Icon(PointIcons.Close, contentDescription = "Remove this place", tint = colors.textFaint, modifier = Modifier.size(16.dp)) }
+            RemoveButton("Remove this place", "food_remove_$index", onClick = onRemove)
         }
         Row(Modifier.padding(top = 6.dp)) { SmallAction("FIND THE OUTLET", "food_find_$index") { onFind(name) } }
 
@@ -133,13 +129,7 @@ internal fun FoodEditor(
             food.photos.forEachIndexed { i, p ->
                 Box(Modifier.testTag("food_photo_${index}_$i")) {
                     MeetupPolaroid(p.thumb, 60.dp, angle = listOf(-3f, 2f, -1.5f, 2.5f)[i % 4], stamp = food.stamps[p.id])
-                    Box(
-                        Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp).size(22.dp).clip(CircleShape)
-                            .background(Color(0xE6120E16)).border(1.dp, CabinetInk.Bone.copy(alpha = 0.5f), CircleShape)
-                            .clickable(role = Role.Button, onClickLabel = "Take this photo out") { onRemovePhoto(p.id) }
-                            .testTag("food_photo_remove_${index}_$i"),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(PointIcons.Close, contentDescription = "Take this photo out", tint = CabinetInk.Bone, modifier = Modifier.size(10.dp)) }
+                    PhotoCross("food_photo_remove_${index}_$i", Modifier.align(Alignment.TopEnd), size = 22.dp, overhang = 7.dp, cross = 10.dp) { onRemovePhoto(p.id) }
                 }
             }
             if (food.photos.size < MeetupRules.MAX_FOOD_PHOTOS) {

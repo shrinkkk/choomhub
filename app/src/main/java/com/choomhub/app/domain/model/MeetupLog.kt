@@ -157,6 +157,9 @@ data class MeetupEdit(
     val clear: Set<String> = emptySet(),
 )
 
+/** Runs of spaces and tabs (line breaks stay: notes can have them). */
+private val SpacesAndTabs = Regex("[\\t ]+")
+
 object MeetupRules {
     const val MAX_PHOTOS = 12
     const val MAX_PLACE = 80
@@ -197,7 +200,7 @@ object MeetupRules {
     fun stamp(at: java.time.LocalTime): String = "%02d:%02d".format(at.hour, at.minute)
     const val MAX_MINUTES = 24 * 60
 
-    fun clean(text: String?, max: Int): String? = text?.replace(Regex("[\\t ]+"), " ")?.trim()?.take(max)?.ifEmpty { null }
+    fun clean(text: String?, max: Int): String? = text?.replace(SpacesAndTabs, " ")?.trim()?.take(max)?.ifEmpty { null }
 
     /** "5h 40m", "45m", "6h". */
     fun duration(minutes: Int): String = when {

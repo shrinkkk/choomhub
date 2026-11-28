@@ -1,9 +1,9 @@
 package com.choomhub.app.feature.shop
 
+import com.choomhub.app.core.designsystem.component.TabBox
 import com.choomhub.app.core.designsystem.component.TabLabel
 import com.choomhub.app.core.designsystem.component.OneLineText
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -206,15 +206,7 @@ private fun possessive(name: String) = if (name == "them") "Theirs" else "$name'
 @Composable
 private fun TabChip(label: String, selected: Boolean, badge: Int, modifier: Modifier, onClick: () -> Unit) {
     val colors = ChoomHubTheme.colors
-    Box(
-        modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (selected) colors.pink.copy(alpha = 0.14f) else colors.surface)
-            .border(1.dp, if (selected) colors.pink.copy(alpha = 0.6f) else colors.lavender.copy(alpha = 0.15f), MaterialTheme.shapes.medium)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(vertical = ChoomHubTheme.spacing.sm),
-        contentAlignment = Alignment.Center,
-    ) {
+    TabBox(selected, modifier, onClick) {
         TabLabel(label, badge, if (selected) colors.pink else colors.textSecondary)
     }
 }

@@ -65,7 +65,7 @@ object MoodRules {
     const val MAX_OPTIONS = 40
 
     /** Cleans a new mood's name; null if it's empty. */
-    fun cleanLabel(input: String): String? = input.replace(Regex("\\s+"), " ").trim().take(MAX_LABEL).ifEmpty { null }
+    fun cleanLabel(input: String): String? = input.tidied().take(MAX_LABEL).ifEmpty { null }
 
     /** A fresh key for a custom mood, e.g. "c_k3v9q2xa". */
     fun newKey(random: kotlin.random.Random = kotlin.random.Random): String =
@@ -73,5 +73,5 @@ object MoodRules {
 
     /** Trims and flattens the note to one line; blank becomes null. Longer notes are cut. */
     fun cleanNote(input: String?): String? =
-        input?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_NOTE)?.ifEmpty { null }
+        input?.tidied()?.take(MAX_NOTE)?.ifEmpty { null }
 }

@@ -18,12 +18,11 @@ import com.choomhub.app.domain.model.MeetupActivity
 import com.choomhub.app.domain.model.MeetupEdit
 import com.choomhub.app.domain.model.MeetupLog
 import com.choomhub.app.domain.model.MeetupRules
+import com.choomhub.app.domain.model.PreparedSnap
 import com.choomhub.app.domain.model.PushEvent
-import com.choomhub.app.domain.model.ShelfSong
 import com.choomhub.app.domain.repository.MeetupLogRepository
 import com.choomhub.app.domain.repository.Notifier
 import com.choomhub.app.domain.repository.ProfileRepository
-import com.choomhub.app.domain.repository.SongRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -42,49 +41,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
-
-/** Everything in Our World besides Memory Lane: the cabinet, the sky, the shelf and the map. */
-@HiltViewModel
-class WorldViewModel @Inject constructor(
-    private val meetups: MeetupLogRepository,
-    private val placeFinder: PlaceFinder,
-    songs: SongRepository,
-    profile: ProfileRepository,
-    ticker: SecondTicker,
-    private val notifier: Notifier,
-    private val clock: Clock,
-) : ViewModel() {
-    val logs: StateFlow<List<MeetupLog>?> = meetups.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val shelf: StateFlow<List<ShelfSong>?> = songs.observeShelf().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val names: StateFlow<CoupleNames> = profile.observeNames().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoupleNames(null, null))
-
-    /** For the live meetup's clock. */
-    val now: StateFlow<Instant> = ticker.ticks().onStart { emit(clock.instant()) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), clock.instant())
-
-    fun today(): LocalDate = LocalDate.now(clock)
-
-    /** Starts logging one that's happening now; [then] gets its id. */
-    fun startLive(then: (String) -> Unit) {
-        viewModelScope.launch {
-            val id = meetups.startLive() ?: return@launch
-            notifier.notifyPartner(PushEvent.MeetupLog, kind = "started")
-            then(id)
-        }
-    }
-
-    fun logPast(date: LocalDate, then: (String) -> Unit) {
-        viewModelScope.launch { meetups.logPast(date)?.let(then) }
-    }
-
-    fun photo(meetupId: String, photoId: String): Flow<ByteArray?> = meetups.observePhoto(meetupId, photoId)
-
-    /** The full address at a pin, for a Google search of a place logged before addresses were kept. */
-    suspend fun addressOf(lat: Double, lon: Double): String? = placeFinder.addressOf(lat, lon)
-
-    /** A Google search for the place a pasted Maps link is to. */
-    suspend fun searchFor(link: String): String = placeFinder.searchFor(link)
-}
 
 @Serializable
 data class MeetupRoute(val id: String)
@@ -429,22 +385,8 @@ class MeetupViewModel @Inject constructor(
     /** Food photos for one outlet (up to four), made small like the date's own, film-stamped when live. */
     fun addFoodPhotos(foodId: String, uris: List<Uri>, fromCamera: Boolean = false) {
         val food = foods.value.firstOrNull { it.id == foodId } ?: return
-        val room = MeetupRules.MAX_FOOD_PHOTOS - food.photos.size
-        if (room <= 0) {
-            _message.value = "Four's the most for one place. Take one out to add another."
-            return
-        }
-        if (uris.size > room) _message.value = "Only $room more fit, so the first $room were added."
-        viewModelScope.launch {
-            _busy.value = "Adding photos…"
-            uris.take(room).forEach { uri ->
-                val prepared = images.prepare(uri)
-                val current = foods.value.firstOrNull { it.id == foodId } ?: return@forEach
-                val live = meetup.value?.live == true
-                val stamp = if (fromCamera && live) MeetupRules.stamp(java.time.LocalTime.now(clock)) else null
-                if (prepared != null) meetups.addFoodPhoto(id, current, prepared, stamp)
-            }
-            _busy.value = null
+        addPicked(uris, MeetupRules.MAX_FOOD_PHOTOS - food.photos.size, "Four's the most for one place. Take one out to add another.", fromCamera) { prepared, stamp ->
+            foods.value.firstOrNull { it.id == foodId }?.let { meetups.addFoodPhoto(id, it, prepared, stamp) }
         }
     }
 
@@ -519,26 +461,34 @@ class MeetupViewModel @Inject constructor(
 
     fun setNote(text: String) = later("note", if (text.isBlank()) MeetupEdit(clear = setOf("note")) else MeetupEdit(note = text))
 
-    /** Adds photos (camera or gallery), up to twelve in all, each made small (1080 px) first. */
     /**
      * Adds photos (camera or gallery), up to twelve in all, each made small (1080 px) first. One
      * taken with the camera while the date is live gets the film time stamp.
      */
     fun addPhotos(uris: List<Uri>, fromCamera: Boolean = false) {
         val m = meetup.value ?: return
-        val room = MeetupRules.MAX_PHOTOS - m.photos.size
+        addPicked(uris, MeetupRules.MAX_PHOTOS - m.photos.size, "That's twelve already. Take one out to add another.", fromCamera) { prepared, stamp ->
+            meetup.value?.let { meetups.addPhoto(it, prepared, stamp) }
+        }
+    }
+
+    /**
+     * Makes each picked photo small (1080 px, with its thumbnail) and hands it to [add], up to
+     * [room] of them ([full] says so when there's none left). One taken with the camera while
+     * the date is live gets the film time stamp.
+     */
+    private fun addPicked(uris: List<Uri>, room: Int, full: String, fromCamera: Boolean, add: suspend (PreparedSnap, String?) -> Unit) {
         if (room <= 0) {
-            _message.value = "That's twelve already. Take one out to add another."
+            _message.value = full
             return
         }
         if (uris.size > room) _message.value = "Only $room more fit, so the first $room were added."
         viewModelScope.launch {
             _busy.value = "Adding photos…"
             uris.take(room).forEach { uri ->
-                val prepared = images.prepare(uri)
-                val current = meetup.value ?: return@forEach
-                val stamp = if (fromCamera && current.live) MeetupRules.stamp(java.time.LocalTime.now(clock)) else null
-                if (prepared != null) meetups.addPhoto(current, prepared, stamp)
+                val prepared = images.prepare(uri) ?: return@forEach
+                val stamp = if (fromCamera && meetup.value?.live == true) MeetupRules.stamp(java.time.LocalTime.now(clock)) else null
+                add(prepared, stamp)
             }
             _busy.value = null
         }
@@ -555,7 +505,6 @@ class MeetupViewModel @Inject constructor(
         if (order != m.photoIds && order.toSet() == m.photoIds.toSet()) viewModelScope.launch { meetups.reorder(m, order) }
     }
 
-    /** Done for now: tells them it's pinned (once). */
     /** Writes whatever was typed and is still waiting for its pause, right now. */
     private suspend fun saveNow() {
         val left = unsaved.values.toList()
@@ -564,6 +513,7 @@ class MeetupViewModel @Inject constructor(
         left.forEach { it() }
     }
 
+    /** Done for now: tells them it's pinned (once). */
     fun pinned() {
         // Pinning takes the time (and anything else) as typed, no need to wait or press anything.
         // It outlives the screen, which closes straight after.

@@ -2,7 +2,6 @@ package com.choomhub.app.feature.world.atlas
 
 import androidx.compose.foundation.layout.width
 import com.choomhub.app.core.designsystem.icon.PointIcons
-import com.choomhub.app.data.place.PlaceRules
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalUriHandler
@@ -177,11 +176,7 @@ fun AtlasScreen(contentPadding: PaddingValues, onOpenMeetup: (String) -> Unit, o
                     Row(
                         Modifier.clip(MaterialTheme.shapes.small).border(1.dp, colors.candle.copy(alpha = 0.4f), MaterialTheme.shapes.small)
                             .clickable(role = Role.Button, onClickLabel = "Search for this place on Google") {
-                                scope.launch {
-                                    pin.link?.let { runCatching { uriHandler.openUri(viewModel.searchFor(it)) }; return@launch }
-                                    val address = pin.address ?: viewModel.addressOf(pin.lat.toDouble(), pin.lon.toDouble())
-                                    runCatching { uriHandler.openUri(PlaceRules.googleSearch(pin.name.orEmpty(), address, pin.lat.toDouble(), pin.lon.toDouble())) }
-                                }
+                                scope.launch { runCatching { uriHandler.openUri(viewModel.searchUrl(pin)) } }
                             }
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                             .testTag("atlas_search"),

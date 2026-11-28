@@ -1,18 +1,15 @@
 package com.choomhub.app.feature.activities
 
+import com.choomhub.app.core.designsystem.component.ScrollingPage
 import com.choomhub.app.core.designsystem.component.OneLineText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -161,38 +158,34 @@ fun ActivitiesScreen(
     if (askingToEnter) {
         GoInDialog(card, onGoIn = { askingToEnter = false; onOpenFocusRoom() }, onDismiss = { askingToEnter = false })
     }
-    Box(Modifier.fillMaxSize().testTag("screen_activities"), contentAlignment = Alignment.TopCenter) {
-        GothicMotifArt(
-            GothicMotif.SkeletonKey,
-            Modifier.align(Alignment.TopEnd).padding(top = contentPadding.calculateTopPadding() + 12.dp, end = 12.dp).size(64.dp),
-        )
-        Column(
-            Modifier
-                .widthIn(max = 600.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(contentPadding)
-                .padding(horizontal = spacing.screenGutter, vertical = spacing.lg),
-        ) {
-            Spacer(Modifier.height(spacing.xxl))
-            Text("Activities", style = MaterialTheme.typography.displaySmall, color = colors.textMain)
-            Text("a few minutes a day", style = ChoomHubTextStyles.Handwritten, color = colors.pink)
-            Spacer(Modifier.height(spacing.xl))
-            // The doors are the button. Already inside: straight back in, no question.
-            ArtCard(
-                eyebrow = "FOCUS ROOM",
-                title = card.title,
-                lines = listOfNotNull(if (card.loaded) card.partnerLine else null, if (card.loaded) card.weekLine else null),
-                highlight = card.partnerIn,
-                onClick = { if (card.imIn) onOpenFocusRoom() else askingToEnter = true },
-                tag = "focus_enter",
-            ) { FocusDoors(card.scene, inside = card.partnerIn || card.imIn, Modifier.fillMaxWidth()) }
-            Spacer(Modifier.height(spacing.xl))
-            ShopCard(shop, onOpenShop)
-            Spacer(Modifier.height(spacing.xl))
-            BountyCard(bounties, onOpenBounties)
-            Spacer(Modifier.height(spacing.xxl))
-        }
+    ScrollingPage(
+        contentPadding,
+        Modifier.testTag("screen_activities"),
+        behind = {
+            GothicMotifArt(
+                GothicMotif.SkeletonKey,
+                Modifier.align(Alignment.TopEnd).padding(top = contentPadding.calculateTopPadding() + 12.dp, end = 12.dp).size(64.dp),
+            )
+        },
+    ) {
+        Spacer(Modifier.height(spacing.xxl))
+        Text("Activities", style = MaterialTheme.typography.displaySmall, color = colors.textMain)
+        Text("a few minutes a day", style = ChoomHubTextStyles.Handwritten, color = colors.pink)
+        Spacer(Modifier.height(spacing.xl))
+        // The doors are the button. Already inside: straight back in, no question.
+        ArtCard(
+            eyebrow = "FOCUS ROOM",
+            title = card.title,
+            lines = listOfNotNull(if (card.loaded) card.partnerLine else null, if (card.loaded) card.weekLine else null),
+            highlight = card.partnerIn,
+            onClick = { if (card.imIn) onOpenFocusRoom() else askingToEnter = true },
+            tag = "focus_enter",
+        ) { FocusDoors(card.scene, inside = card.partnerIn || card.imIn, Modifier.fillMaxWidth()) }
+        Spacer(Modifier.height(spacing.xl))
+        ShopCard(shop, onOpenShop)
+        Spacer(Modifier.height(spacing.xl))
+        BountyCard(bounties, onOpenBounties)
+        Spacer(Modifier.height(spacing.xxl))
     }
 }
 

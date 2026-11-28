@@ -127,7 +127,8 @@ internal fun WorldRooms(logs: List<MeetupLog>?, shelf: List<ShelfSong>?, names: 
             ShelfPreviewArt(covers, Modifier.fillMaxSize())
         }
         val pins = remember(kept) { atlasPins(kept).map { it.first } }
-        RoomCard("WHERE WE'VE BEEN", "Atlas", atlasLine(kept), "world_atlas", doors.onAtlas) {
+        val atlas = remember(kept) { atlasLine(kept) }
+        RoomCard("WHERE WE'VE BEEN", "Atlas", atlas, "world_atlas", doors.onAtlas) {
             DelhiAtlas(pins, Modifier.fillMaxSize(), small = true, window = MapWindow.around(pins))
         }
     }

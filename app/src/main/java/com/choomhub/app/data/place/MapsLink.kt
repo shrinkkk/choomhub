@@ -15,7 +15,7 @@ data class LinkedPlace(val link: String, val lat: Double?, val lon: Double?, val
 object MapsLink {
 
     /** The first link in pasted text (Maps' share sheet often puts the place's name before it). */
-    fun find(text: String): String? = Regex("https://\\S+").find(text.trim())?.value?.trimEnd('.', ',', ')')
+    fun find(text: String): String? = LinkInText.find(text.trim())?.value?.trimEnd('.', ',', ')')
 
     private fun host(url: String): String? = runCatching { URI(url).host?.lowercase() }.getOrNull()
 
@@ -44,6 +44,9 @@ object MapsLink {
         return runCatching { java.lang.Long.toUnsignedString(java.lang.Long.parseUnsignedLong(hex, 16)) }.getOrNull()
     }
 
+    private val LinkInText = Regex("https://\\S+")
+    private val PlaceSpot = Regex("!3d(-?\\d+\\.\\d+)!4d(-?\\d+\\.\\d+)")
+    private val MapCentre = Regex("@(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)")
     private val coords = Regex("^\\s*(-?\\d{1,2}\\.\\d+)\\s*,\\s*(-?\\d{1,3}\\.\\d+)\\s*$")
 
     private fun decode(s: String) = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s).trim()
@@ -59,7 +62,7 @@ object MapsLink {
         val url = resolved
         var lat: Double? = null
         var lon: Double? = null
-        Regex("!3d(-?\\d+\\.\\d+)!4d(-?\\d+\\.\\d+)").findAll(url).lastOrNull()?.let { lat = it.groupValues[1].toDouble(); lon = it.groupValues[2].toDouble() }
+        PlaceSpot.findAll(url).lastOrNull()?.let { lat = it.groupValues[1].toDouble(); lon = it.groupValues[2].toDouble() }
         val params = query(url)
         if (lat == null) {
             listOf("query", "q", "ll", "center", "destination", "daddr").firstNotNullOfOrNull { params[it]?.let(coords::find) }?.let {
@@ -67,7 +70,7 @@ object MapsLink {
             }
         }
         if (lat == null) {
-            Regex("@(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)").find(url)?.let { lat = it.groupValues[1].toDouble(); lon = it.groupValues[2].toDouble() }
+            MapCentre.find(url)?.let { lat = it.groupValues[1].toDouble(); lon = it.groupValues[2].toDouble() }
         }
         val la = lat
         val lo = lon

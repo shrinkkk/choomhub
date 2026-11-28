@@ -123,14 +123,21 @@ class PlaceFinder @Inject constructor(@ApplicationContext private val context: C
     }
 
     /**
-     * What tapping a place with a pasted Maps link opens: a Google search for that place (see
-     * [PlaceRules.searchFromLink]), following a short link first to read the place from it.
+     * What tapping a place opens: a Google search for exactly it.
+     * - With a pasted Maps link: the place the link is to (see [PlaceRules.searchFromLink]),
+     *   following a short link first to read the place from it; a link with nothing to search
+     *   for opens as it was pasted.
+     * - Otherwise its name with the address it was found at, looked up from its pin when it was
+     *   logged before addresses were kept.
      */
-    suspend fun searchFor(link: String): String = withContext(Dispatchers.IO) {
-        val full = if (MapsLink.isShort(link)) runCatching { follow(link) }.getOrNull() ?: link else link
-        val url = PlaceRules.searchFromLink(full)
-        // Nothing to search for: the link itself, as it was pasted.
-        if (url == full) link else url
+    suspend fun searchUrl(name: String, address: String?, lat: Double?, lon: Double?, link: String? = null): String = withContext(Dispatchers.IO) {
+        if (link != null) {
+            val full = if (MapsLink.isShort(link)) runCatching { follow(link) }.getOrNull() ?: link else link
+            val url = PlaceRules.searchFromLink(full)
+            return@withContext if (url == full) link else url
+        }
+        val known = address ?: if (lat != null && lon != null) addressOf(lat, lon) else null
+        PlaceRules.googleSearch(name, known, lat, lon)
     }
 
     /** Follows redirects by hand (up to five), to see where a short link really goes. */
@@ -282,7 +289,12 @@ object PlaceRules {
 
     private val filler = setOf("in", "near", "at", "delhi", "new", "ncr", "india")
 
-    private fun words(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    private val NotLetters = Regex("[^\\p{L}\\p{N}]+")
+    private val Spaces = Regex("\\s+")
+    private val PinCode = Regex("^\\d{6}$")
+    private val DelhiPinCode = Regex("^(new )?delhi \\d{6}$")
+
+    private fun words(text: String) = text.lowercase().split(NotLetters).filter { it.isNotEmpty() }
 
     /**
      * What to call a spot the phone's Geocoder found from [typed]: its own name if that's what
@@ -295,7 +307,7 @@ object PlaceRules {
         if (feature != null) return feature
         // The address after its first part (often the place's own name): the area words.
         val area = address?.split(",")?.drop(1)?.flatMap(::words)?.toSet().orEmpty()
-        val kept = typed.trim().split(Regex("\\s+")).toMutableList()
+        val kept = typed.trim().split(Spaces).toMutableList()
         while (kept.size > 1) {
             val last = words(kept.last())
             if (last.isEmpty() || last.all { it in area || it in filler }) kept.removeAt(kept.lastIndex) else break
@@ -311,7 +323,7 @@ object PlaceRules {
         return address?.split(",")?.map { it.trim() }
             ?.filter { part ->
                 part.isNotEmpty() && !part.equals(name?.trim(), ignoreCase = true) && part.lowercase() !in skip &&
-                    !part.matches(Regex("^\\d{6}$")) && !part.lowercase().matches(Regex("^(new )?delhi \\d{6}$"))
+                    !part.matches(PinCode) && !part.lowercase().matches(DelhiPinCode)
             }
             ?.take(2)?.joinToString(", ")?.ifBlank { null }
     }

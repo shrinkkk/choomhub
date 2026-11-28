@@ -44,7 +44,7 @@ object NameRules {
     }
 
     /** Trims and collapses inner whitespace. */
-    fun clean(input: String): String = input.trim().replace(Regex("\\s+"), " ")
+    fun clean(input: String): String = input.tidied()
 
     fun validate(input: String): Result {
         val cleaned = clean(input)

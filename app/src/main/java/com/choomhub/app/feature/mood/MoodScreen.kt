@@ -1,31 +1,26 @@
 package com.choomhub.app.feature.mood
 
+import com.choomhub.app.core.designsystem.component.ScrollingPage
 import com.choomhub.app.core.designsystem.component.OneLineText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -78,46 +73,37 @@ fun MoodContent(
 ) {
     val spacing = ChoomHubTheme.spacing
     val colors = ChoomHubTheme.colors
-    Box(Modifier.fillMaxSize().testTag("screen_mood"), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier
-                .widthIn(max = 600.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(contentPadding)
-                .padding(horizontal = spacing.screenGutter, vertical = spacing.lg),
+    ScrollingPage(contentPadding, Modifier.testTag("screen_mood")) {
+        Text("Your mood", style = MaterialTheme.typography.displaySmall, color = colors.textMain)
+        Text("they see it on their Home", style = ChoomHubTextStyles.Handwritten, color = colors.pink)
+        Spacer(Modifier.height(spacing.xl))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            Text("Your mood", style = MaterialTheme.typography.displaySmall, color = colors.textMain)
-            Text("they see it on their Home", style = ChoomHubTextStyles.Handwritten, color = colors.pink)
-            Spacer(Modifier.height(spacing.xl))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
-                state.options.forEach { mood ->
-                    MoodChip(mood, selected = state.selected?.key == mood.key, onClick = { onSelect(mood) })
-                }
+            state.options.forEach { mood ->
+                MoodChip(mood, selected = state.selected?.key == mood.key, onClick = { onSelect(mood) })
             }
-            Spacer(Modifier.height(spacing.xl))
-            ChoomHubTextField(
-                value = state.note,
-                onValueChange = onNoteChange,
-                label = "What's going on (optional)",
-                supportingText = "${state.note.length}/${MoodRules.MAX_NOTE}",
-                onDone = onSave,
-                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
-                modifier = Modifier.fillMaxWidth().testTag("mood_note"),
-            )
-            if (state.error != null) {
-                Spacer(Modifier.height(spacing.sm))
-                Text(state.error, style = MaterialTheme.typography.bodySmall, color = colors.tomato)
-            }
-            Spacer(Modifier.height(spacing.lg))
-            ChoomHubPrimaryButton(text = "Save", onClick = onSave, modifier = Modifier.fillMaxWidth().testTag("mood_save"))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                TextButton(onClick = onCancel) {
-                    OneLineText("CANCEL", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
-                }
+        }
+        Spacer(Modifier.height(spacing.xl))
+        ChoomHubTextField(
+            value = state.note,
+            onValueChange = onNoteChange,
+            label = "What's going on (optional)",
+            supportingText = "${state.note.length}/${MoodRules.MAX_NOTE}",
+            onDone = onSave,
+            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+            modifier = Modifier.fillMaxWidth().testTag("mood_note"),
+        )
+        if (state.error != null) {
+            Spacer(Modifier.height(spacing.sm))
+            Text(state.error, style = MaterialTheme.typography.bodySmall, color = colors.tomato)
+        }
+        Spacer(Modifier.height(spacing.lg))
+        ChoomHubPrimaryButton(text = "Save", onClick = onSave, modifier = Modifier.fillMaxWidth().testTag("mood_save"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            TextButton(onClick = onCancel) {
+                OneLineText("CANCEL", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
             }
         }
     }

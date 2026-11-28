@@ -36,7 +36,7 @@ object PointRules {
     }
 
     fun cleanReason(input: String?): String? =
-        input?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REASON)?.ifEmpty { null }
+        input?.tidied()?.take(MAX_REASON)?.ifEmpty { null }
 
     /**
      * Totals: what each of you has received, minus what each of you has spent in the points shop

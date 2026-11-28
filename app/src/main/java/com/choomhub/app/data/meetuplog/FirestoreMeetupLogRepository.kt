@@ -17,6 +17,7 @@ import com.choomhub.app.domain.repository.MeetupLogRepository
 import com.choomhub.app.domain.repository.SpaceRepository
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -142,7 +143,19 @@ class FirestoreMeetupLogRepository @Inject constructor(
     override suspend fun addPhoto(meetup: MeetupLog, photo: PreparedSnap, stamp: String?) {
         val (coupleId, me) = ids() ?: return
         if (meetup.photoIds.size >= MeetupRules.MAX_PHOTOS) return
-        val doc = meetups(coupleId).document(meetup.id)
+        addPhotoTo(meetups(coupleId).document(meetup.id), me, photo, stamp)
+    }
+
+    override suspend fun removePhoto(meetup: MeetupLog, photoId: String) {
+        val (coupleId, me) = ids() ?: return
+        removePhotoFrom(meetups(coupleId).document(meetup.id), me, photoId)
+    }
+
+    /**
+     * A photo on a meetup or an outlet ([doc]): the full picture in its own doc under it, its id
+     * in [doc]'s photos, its small picture (and film stamp) on [doc] itself.
+     */
+    private fun addPhotoTo(doc: DocumentReference, me: String, photo: PreparedSnap, stamp: String?) {
         val ref = doc.collection(PHOTOS).document()
         val batch = db.batch()
         batch.set(ref, mapOf("data" to Blob.fromBytes(photo.full), "by" to me, "at" to FieldValue.serverTimestamp()))
@@ -151,9 +164,7 @@ class FirestoreMeetupLogRepository @Inject constructor(
         batch.commit()
     }
 
-    override suspend fun removePhoto(meetup: MeetupLog, photoId: String) {
-        val (coupleId, me) = ids() ?: return
-        val doc = meetups(coupleId).document(meetup.id)
+    private fun removePhotoFrom(doc: DocumentReference, me: String, photoId: String) {
         val batch = db.batch()
         batch.update(doc, mapOf("photos" to FieldValue.arrayRemove(photoId), "thumbs.$photoId" to FieldValue.delete(), "stamps.$photoId" to FieldValue.delete()) + touched(me))
         batch.delete(doc.collection(PHOTOS).document(photoId))
@@ -251,22 +262,12 @@ class FirestoreMeetupLogRepository @Inject constructor(
     override suspend fun addFoodPhoto(meetupId: String, food: FoodStop, photo: PreparedSnap, stamp: String?) {
         val (coupleId, me) = ids() ?: return
         if (food.photos.size >= MeetupRules.MAX_FOOD_PHOTOS) return
-        val doc = foods(coupleId, meetupId).document(food.id)
-        val ref = doc.collection(PHOTOS).document()
-        val batch = db.batch()
-        batch.set(ref, mapOf("data" to Blob.fromBytes(photo.full), "by" to me, "at" to FieldValue.serverTimestamp()))
-        val stampField = if (stamp != null) mapOf("stamps.${ref.id}" to stamp) else emptyMap()
-        batch.update(doc, mapOf("photos" to FieldValue.arrayUnion(ref.id), "thumbs.${ref.id}" to Blob.fromBytes(photo.thumb)) + stampField + touched(me))
-        batch.commit()
+        addPhotoTo(foods(coupleId, meetupId).document(food.id), me, photo, stamp)
     }
 
     override suspend fun removeFoodPhoto(meetupId: String, food: FoodStop, photoId: String) {
         val (coupleId, me) = ids() ?: return
-        val doc = foods(coupleId, meetupId).document(food.id)
-        val batch = db.batch()
-        batch.update(doc, mapOf("photos" to FieldValue.arrayRemove(photoId), "thumbs.$photoId" to FieldValue.delete(), "stamps.$photoId" to FieldValue.delete()) + touched(me))
-        batch.delete(doc.collection(PHOTOS).document(photoId))
-        batch.commit()
+        removePhotoFrom(foods(coupleId, meetupId).document(food.id), me, photoId)
     }
 
     companion object {
@@ -275,8 +276,6 @@ class FirestoreMeetupLogRepository @Inject constructor(
         const val FOODS = "foods"
 
         fun foodFrom(doc: DocumentSnapshot, me: String): FoodStop {
-            val photos = (doc.get("photos") as? List<*>).orEmpty().filterIsInstance<String>()
-            val thumbs = (doc.get("thumbs") as? Map<*, *>).orEmpty()
             val scores = (doc.get("scores") as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? Number)?.toInt()?.let { key to it } } }.toMap()
             return FoodStop(
                 id = doc.id,
@@ -288,11 +287,21 @@ class FirestoreMeetupLogRepository @Inject constructor(
                 link = doc.getString("link"),
                 myScore = scores[me],
                 theirScore = scores.entries.firstOrNull { it.key != me }?.value,
-                photos = photos.map { id -> MeetupPhoto(id, (thumbs[id] as? Blob)?.toBytes()) },
-                stamps = (doc.get("stamps") as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? String)?.let { key to it } } }.toMap(),
+                photos = photosOf(doc),
+                stamps = stampsOf(doc),
                 createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.toInstant(),
             )
         }
+
+        /** The photos on a meetup or an outlet, in order, each with its small picture. */
+        private fun photosOf(doc: DocumentSnapshot): List<MeetupPhoto> {
+            val thumbs = (doc.get("thumbs") as? Map<*, *>).orEmpty()
+            return (doc.get("photos") as? List<*>).orEmpty().filterIsInstance<String>().map { id -> MeetupPhoto(id, (thumbs[id] as? Blob)?.toBytes()) }
+        }
+
+        /** Film stamps of photos taken live: photo id -> "21:43". */
+        private fun stampsOf(doc: DocumentSnapshot): Map<String, String> =
+            (doc.get("stamps") as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? String)?.let { key to it } } }.toMap()
 
         /** The places list, or (logged before there could be several) the one place. */
         fun placesFrom(doc: DocumentSnapshot): List<MeetupPlace> {
@@ -307,8 +316,6 @@ class FirestoreMeetupLogRepository @Inject constructor(
 
         fun meetupFrom(doc: DocumentSnapshot, me: String): MeetupLog? {
             val date = doc.getString("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
-            val photos = (doc.get("photos") as? List<*>).orEmpty().filterIsInstance<String>()
-            val thumbs = (doc.get("thumbs") as? Map<*, *>).orEmpty()
             return MeetupLog(
                 id = doc.id,
                 date = date,
@@ -321,8 +328,8 @@ class FirestoreMeetupLogRepository @Inject constructor(
                 extras = (doc.get("extras") as? List<*>).orEmpty().filterIsInstance<String>(),
                 // Logged before there could be several: the one first.
                 firsts = (doc.get("firsts") as? List<*>)?.filterIsInstance<String>() ?: listOfNotNull(doc.getString("first")),
-                stamps = (doc.get("stamps") as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? String)?.let { key to it } } }.toMap(),
-                photos = photos.map { id -> MeetupPhoto(id, (thumbs[id] as? Blob)?.toBytes()) },
+                stamps = stampsOf(doc),
+                photos = photosOf(doc),
                 byMe = doc.getString("by") == me,
                 createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.toInstant(),
             )

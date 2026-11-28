@@ -49,7 +49,7 @@ object BountyRules {
     /** Paid ones stay up this long, then come down. */
     val PAID_SHOWN: Duration = Duration.ofDays(3)
 
-    fun cleanTask(input: String): String? = input.replace(Regex("\\s+"), " ").trim().take(MAX_TASK).ifEmpty { null }
+    fun cleanTask(input: String): String? = input.tidied().take(MAX_TASK).ifEmpty { null }
 
     /** The reason on the points it pays. */
     fun reason(task: String) = "Bounty: $task".take(140)
