@@ -33,7 +33,6 @@ private val W_Rose = Color(0xFFD27A9A)
 private val W_Blush = Color(0xFFEDB3C6)
 private val W_Khaki = Color(0xFF6F6A4C)
 private val W_KhakiLit = Color(0xFF8A845E)
-private val W_Rust = Color(0xFFA8502A)
 private val W_Steel = Color(0xFF8C8794)
 
 private fun f(headAt: Offset, size: Float, x: Float, y: Float) = Offset(headAt.x + size * x / 100f, headAt.y + size * y / 100f)

@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import com.choomhub.app.core.designsystem.illustration.InkPalette
 import com.choomhub.app.core.designsystem.theme.LocalAmbientMotionEnabled
 import com.choomhub.app.core.designsystem.theme.LocalSkyPhase
@@ -301,8 +300,8 @@ private fun DrawScope.fairyLights(frame: Int) {
     var x = 2f
     var i = 0
     while (x < W) {
-        val sag = kotlin.math.sin(x / 12f).toFloat() * 1.4f
-        drawLine(Color(0xFF15111A), Offset(x, 3f + sag), Offset(x + 4f, 3f + kotlin.math.sin((x + 4f) / 12f).toFloat() * 1.4f), 0.25f)
+        val sag = kotlin.math.sin(x / 12f) * 1.4f
+        drawLine(Color(0xFF15111A), Offset(x, 3f + sag), Offset(x + 4f, 3f + kotlin.math.sin((x + 4f) / 12f) * 1.4f), 0.25f)
         val on = (frame / 3 + i) % 7 != 0
         val c = colors[i % colors.size]
         if (on) drawCircle(c.copy(alpha = 0.25f), 1.6f, Offset(x, 4f + sag))

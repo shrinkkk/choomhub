@@ -259,7 +259,6 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
                     index = i,
                     food = food,
                     partner = ui.partner,
-                    thumb = { null },
                     onSearch = { open(food.name, food.address, food.lat, food.lon, food.link) },
                     onPhoto = { pid -> bigFood = "${food.id}/$pid" },
                 )

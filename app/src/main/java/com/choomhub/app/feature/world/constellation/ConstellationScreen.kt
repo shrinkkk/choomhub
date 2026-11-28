@@ -243,7 +243,7 @@ private fun StarOverview(m: MeetupLog, now: java.time.Instant, modifier: Modifie
             Box(Modifier.fillMaxWidth().height(130.dp)) {
                 m.photos.take(3).forEachIndexed { i, p ->
                     Box(Modifier.offset(x = (i * 96).dp, y = listOf(10, 0, 14)[i].dp)) {
-                        MeetupPolaroid(p.thumb, 104.dp, listOf(-7f, 3f, 8f)[i], stamp = m.stamps[p.id])
+                        MeetupPolaroid(p.thumb, 104.dp, angle = listOf(-7f, 3f, 8f)[i], stamp = m.stamps[p.id])
                     }
                 }
             }

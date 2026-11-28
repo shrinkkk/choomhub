@@ -50,7 +50,6 @@ data class ShopUi(
             ?: changes.firstOrNull { it.id == rewardId }?.name
             ?: "a reward"
 
-    fun priceOf(rewardId: String?): Int? = catalogue.firstOrNull { it.id == rewardId }?.price
 }
 
 @HiltViewModel

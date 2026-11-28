@@ -214,7 +214,6 @@ private object P {
     const val BONE = 0xFFEDE6D6.toInt()
     const val CANDLE = 0xFFF2DFA8.toInt()
     const val AMBER = 0xFFE89A4A.toInt()
-    const val ORANGE = 0xFFD46A3A.toInt()
     const val TOMATO = 0xFFC0504A.toInt()
     const val WINE = 0xFF5C2233.toInt()
     const val WINE_DARK = 0xFF3F1623.toInt()

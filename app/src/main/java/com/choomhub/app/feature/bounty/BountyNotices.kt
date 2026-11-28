@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -265,12 +264,4 @@ fun PlankButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
             .padding(horizontal = 22.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text.uppercase(), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 3.sp), color = Color(0xFFE6DED0)) }
-}
-
-/** The bottom of the board when there's nothing pinned. */
-@Composable
-fun EmptyBoard(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("Nothing pinned up. Post the first one.", style = ChoomHubTextStyles.Handwritten, color = Color(0xFFB9B2A6))
-    }
 }

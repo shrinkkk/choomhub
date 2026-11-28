@@ -1,5 +1,6 @@
 package com.choomhub.app.feature.song
 
+import androidx.core.net.toUri
 import com.choomhub.app.domain.model.SongKind
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -42,7 +43,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -486,7 +486,7 @@ fun SongHomeSection(modifier: Modifier = Modifier, viewModel: SongViewModel = an
         onPlay = {
             viewModel.play()?.let { url ->
                 try {
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, url.toUri()))
                 } catch (e: android.content.ActivityNotFoundException) {
                     android.widget.Toast.makeText(context, "Couldn't open Spotify on this phone.", android.widget.Toast.LENGTH_SHORT).show()
                 }

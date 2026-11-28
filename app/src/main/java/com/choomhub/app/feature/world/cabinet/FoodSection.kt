@@ -132,7 +132,7 @@ internal fun FoodEditor(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             food.photos.forEachIndexed { i, p ->
                 Box(Modifier.testTag("food_photo_${index}_$i")) {
-                    MeetupPolaroid(p.thumb, 60.dp, listOf(-3f, 2f, -1.5f, 2.5f)[i % 4], stamp = food.stamps[p.id])
+                    MeetupPolaroid(p.thumb, 60.dp, angle = listOf(-3f, 2f, -1.5f, 2.5f)[i % 4], stamp = food.stamps[p.id])
                     Box(
                         Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp).size(22.dp).clip(CircleShape)
                             .background(Color(0xE6120E16)).border(1.dp, CabinetInk.Bone.copy(alpha = 0.5f), CircleShape)
@@ -182,7 +182,6 @@ internal fun FoodCard(
     index: Int,
     food: FoodStop,
     partner: String,
-    thumb: (String) -> ByteArray?,
     onSearch: () -> Unit,
     onPhoto: (String) -> Unit,
 ) {
@@ -227,7 +226,7 @@ internal fun FoodCard(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                 food.photos.forEachIndexed { i, p ->
                     Box(Modifier.clickable(role = Role.Button, onClickLabel = "See it bigger") { onPhoto(p.id) }.testTag("view_food_photo_${index}_$i")) {
-                        MeetupPolaroid(thumb(p.id) ?: p.thumb, 64.dp, listOf(-3f, 2f, -1.5f, 2.5f)[i % 4], stamp = food.stamps[p.id])
+                        MeetupPolaroid(p.thumb, 64.dp, angle = listOf(-3f, 2f, -1.5f, 2.5f)[i % 4], stamp = food.stamps[p.id])
                     }
                 }
             }

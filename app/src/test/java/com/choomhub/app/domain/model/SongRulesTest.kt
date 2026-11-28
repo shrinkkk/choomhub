@@ -52,7 +52,6 @@ class SongRulesTest {
         assertEquals("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", SongRules.playUrl("37i9dQZF1DXcBWIGoYBM5M", SongKind.Playlist))
         assertEquals(SongKind.Playlist, SongKind.fromWire("playlist"))
         assertEquals(SongKind.Track, SongKind.fromWire(null))
-        assertEquals("an album", SongKind.Album.withArticle)
     }
 
     @Test

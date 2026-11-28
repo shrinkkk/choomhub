@@ -1,7 +1,6 @@
 package com.choomhub.app.data.firebase
 
 import android.content.Context
-import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -108,16 +107,10 @@ class FirebaseSpaceRepository @Inject constructor() : SpaceRepository {
         }
         val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
         auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-        Unit
     }
 
     override suspend fun signOut() {
         auth.signOut()
-    }
-
-    /** Called with an application or activity context by the UI layer when signing out fully. */
-    suspend fun clearCredentials(context: Context) {
-        runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
     }
 
     override suspend fun startSpace(): Result<Unit> = runCatching {

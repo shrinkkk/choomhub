@@ -9,24 +9,11 @@ import com.choomhub.app.domain.model.SongKind
 import com.choomhub.app.domain.repository.PetRepository
 import java.time.Duration
 
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.click
-import androidx.compose.ui.geometry.Size
-import com.choomhub.app.feature.world.constellation.starPoints
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.choomhub.app.MainActivity
 import com.choomhub.app.core.navigation.TopLevelDestination
@@ -35,16 +22,12 @@ import com.choomhub.app.data.di.MoodModule
 import com.choomhub.app.data.di.ProfileModule
 import com.choomhub.app.data.di.PushModule
 import com.choomhub.app.data.di.SnapModule
-import com.choomhub.app.data.meetuplog.LocalMeetupLogRepository
 import com.choomhub.app.data.song.LocalSongRepository
 import com.choomhub.app.domain.model.CoupleNames
-import com.choomhub.app.domain.model.MeetupLog
-import com.choomhub.app.domain.model.MeetupPhoto
 import com.choomhub.app.domain.model.PointsRole
 import com.choomhub.app.domain.model.SharedSong
 import com.choomhub.app.domain.model.SongPair
 import com.choomhub.app.domain.repository.GestureRepository
-import com.choomhub.app.domain.repository.MeetupLogRepository
 import com.choomhub.app.domain.repository.MeetupRepository
 import com.choomhub.app.domain.repository.MoodRepository
 import com.choomhub.app.domain.repository.NotificationRepository
@@ -66,9 +49,6 @@ import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.UninstallModules
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -76,18 +56,11 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
-import com.choomhub.app.domain.model.MeetupActivity
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Instant
-import java.time.LocalDate
 import javax.inject.Inject
 
 /**

@@ -1,9 +1,9 @@
 package com.choomhub.app.feature.world.shelf
 
+import androidx.core.net.toUri
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,7 +95,7 @@ fun RecordShelfScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewMod
     val play: (ShelfRecord) -> Unit = { r ->
         songs.firstOrNull { it.key == r.id }?.let { s ->
             try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SongRules.playUrl(s.trackId, s.kind))))
+                context.startActivity(Intent(Intent.ACTION_VIEW, SongRules.playUrl(s.trackId, s.kind).toUri()))
             } catch (_: ActivityNotFoundException) {
                 // No browser and no Spotify: nothing sensible to open.
             }

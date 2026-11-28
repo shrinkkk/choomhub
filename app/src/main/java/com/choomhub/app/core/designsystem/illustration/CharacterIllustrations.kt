@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -57,13 +56,6 @@ internal fun DrawScope.drawTomato(body: Color, leaf: Color) {
     }
     drawPath(calyx, leaf.copy(alpha = 0.9f))
     drawLine(leaf, Offset(cx, cy), Offset(cx + w * 0.05f, h * 0.10f), strokeWidth = w * 0.04f, cap = StrokeCap.Round)
-}
-
-/** The shared black cat, seen from behind, as a plain silhouette with a rim of light. */
-@Composable
-fun ShadowCat(modifier: Modifier = Modifier) {
-    val colors = ChoomHubTheme.colors
-    Canvas(modifier) { onGrid { drawShadowCat(colors.lavender) } }
 }
 
 /** Cat silhouette on the 100 grid; feet along y = 94. */

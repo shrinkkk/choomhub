@@ -18,7 +18,6 @@ data class CoupleNames(
     val roleChosenByPartner: Boolean = false,
 ) {
     val needsOnboarding: Boolean get() = partnerName == null || myRole == null
-    val partnerRole: PointsRole? get() = myRole?.other
 }
 
 /**

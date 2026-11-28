@@ -25,6 +25,7 @@ class ChoomHubMessagingService : FirebaseMessagingService() {
      * Legacy registration tokens aren't used: the app opts into installation-id
      * targeting (manifest meta-data) and [onRegistered] carries the id.
      */
+    @Deprecated("Registration tokens are replaced by installation ids.")
     override fun onNewToken(token: String) = Unit
 
     override fun onMessageReceived(message: RemoteMessage) {

@@ -45,7 +45,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -117,9 +117,7 @@ import com.choomhub.app.feature.world.MeetupViewModel
 import com.choomhub.app.feature.world.WorldViewModel
 import com.choomhub.app.feature.world.atlas.AtlasPicker
 import kotlinx.serialization.Serializable
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -142,7 +140,7 @@ internal fun LocalDate.long(): String = format(dayFormat)
 
 /** A photo in the app's polaroid look. */
 @Composable
-internal fun MeetupPolaroid(bytes: ByteArray?, width: Dp, angle: Float = 0f, modifier: Modifier = Modifier, stamp: String? = null) {
+internal fun MeetupPolaroid(bytes: ByteArray?, width: Dp, modifier: Modifier = Modifier, angle: Float = 0f, stamp: String? = null) {
     val colors = ChoomHubTheme.colors
     Box(
         modifier
@@ -320,7 +318,7 @@ fun CabinetScreen(contentPadding: PaddingValues, onOpenMeetup: (String) -> Unit,
                 ) {
                     Box {
                         if (m.thumb != null) {
-                            MeetupPolaroid(m.thumb, 112.dp, if (i % 2 == 0) -3f else 2.5f, stamp = m.photos.firstOrNull()?.let { m.stamps[it.id] })
+                            MeetupPolaroid(m.thumb, 112.dp, angle = if (i % 2 == 0) -3f else 2.5f, stamp = m.photos.firstOrNull()?.let { m.stamps[it.id] })
                         } else {
                             Box(Modifier.size(112.dp, 124.dp).rotate(if (i % 2 == 0) -3f else 2.5f).border(1.dp, CabinetInk.Bone.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
                                 Text("no photos", style = ChoomHubTextStyles.Handwritten, color = CabinetInk.Bone.copy(alpha = 0.5f))
@@ -559,7 +557,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
     val foods by viewModel.foods.collectAsStateWithLifecycle()
     val names by viewModel.names.collectAsStateWithLifecycle()
     var draggingPlace by remember { mutableStateOf<Int?>(null) }
-    var activePlace by rememberSaveable { mutableStateOf(0) }
+    var activePlace by rememberSaveable { mutableIntStateOf(0) }
     val finding by viewModel.finding.collectAsStateWithLifecycle()
     val findError by viewModel.findError.collectAsStateWithLifecycle()
     val searching by viewModel.searching.collectAsStateWithLifecycle()
@@ -579,7 +577,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
         val food = photoForFood
         if (uris.isNotEmpty() && food != null) viewModel.addFoodPhotos(food, uris)
     }
-    var locatingFor by rememberSaveable { mutableStateOf(0) }
+    var locatingFor by rememberSaveable { mutableIntStateOf(0) }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.any { it }) viewModel.useHere(locatingFor)
     }
@@ -621,7 +619,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                 onDismissive = { viewModel.removePhoto(pid); removing = null },
                 onDismissRequest = { removing = null },
                 modifier = Modifier.testTag("photo_remove_confirm"),
-            ) { MeetupPolaroid(photo.thumb, 96.dp, -3f, stamp = meetup.stamps[pid]) }
+            ) { MeetupPolaroid(photo.thumb, 96.dp, angle = -3f, stamp = meetup.stamps[pid]) }
         }
     }
     removingFoodPhoto?.let { key ->
@@ -641,7 +639,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                 onDismissive = { viewModel.removeFoodPhoto(fid, pid); removingFoodPhoto = null },
                 onDismissRequest = { removingFoodPhoto = null },
                 modifier = Modifier.testTag("food_photo_remove_confirm"),
-            ) { MeetupPolaroid(photo.thumb, 80.dp, -3f, stamp = food.stamps[pid]) }
+            ) { MeetupPolaroid(photo.thumb, 80.dp, angle = -3f, stamp = food.stamps[pid]) }
         }
     }
     removingFood?.let { fid ->
@@ -1201,7 +1199,7 @@ private fun PhotoGrid(
                         }
                         .testTag("meetup_photo_$i"),
                 ) {
-                    MeetupPolaroid(p.thumb, 78.dp, if (lifted) 0f else listOf(-4f, 2f, -1f, 3f, -2f, 1.5f)[i % 6], stamp = stamps[id])
+                    MeetupPolaroid(p.thumb, 78.dp, angle = if (lifted) 0f else listOf(-4f, 2f, -1f, 3f, -2f, 1.5f)[i % 6], stamp = stamps[id])
                     if (i == 0) Text("COVER", style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 8.sp), color = CabinetInk.Wine, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp))
                     // The cross, just over the corner.
                     Box(

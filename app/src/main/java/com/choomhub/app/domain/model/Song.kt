@@ -9,9 +9,6 @@ enum class SongKind(val wire: String, val label: String) {
     Playlist("playlist", "playlist"),
     ;
 
-    /** "a song", "an album", "a playlist". */
-    val withArticle: String get() = if (this == Album) "an $label" else "a $label"
-
     companion object {
         fun fromWire(wire: String?): SongKind = entries.firstOrNull { it.wire == wire } ?: Track
     }

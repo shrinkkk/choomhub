@@ -40,8 +40,6 @@ data class FoundPlace(val lat: Double, val lon: Double, val name: String?, val a
 @Singleton
 class PlaceFinder @Inject constructor(@ApplicationContext private val context: Context) {
 
-    val canSearch: Boolean get() = true
-
     fun hasLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED

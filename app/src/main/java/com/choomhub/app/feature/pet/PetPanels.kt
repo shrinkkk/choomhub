@@ -5,8 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -43,26 +41,22 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.choomhub.app.core.designsystem.component.ChoomHubPrimaryButton
 import com.choomhub.app.core.designsystem.component.ChoomHubSecondaryButton
 import com.choomhub.app.core.designsystem.component.InkPanel
 import com.choomhub.app.core.designsystem.theme.ChoomHubTextStyles
 import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
-import com.choomhub.app.core.designsystem.theme.LocalAmbientMotionEnabled
 import com.choomhub.app.domain.model.Food
 import com.choomhub.app.domain.model.PetAction
 import com.choomhub.app.domain.model.PetNeed
 import com.choomhub.app.domain.model.PetOutcome
 import com.choomhub.app.domain.model.PetRules
-import com.choomhub.app.domain.model.PetTrait
 import com.choomhub.app.domain.model.TeamCare
 import com.choomhub.app.feature.home.meetup.CatExpression
 import com.choomhub.app.feature.pet.art.PetBuild
@@ -549,7 +543,7 @@ private fun CarePanel(ui: PetUi, onAct: (PetAction) -> PetOutcome, onDismiss: ()
         val nailsDue = pet.nailsAt == null || Duration.between(pet.nailsAt, ui.now) >= PetRules.NAILS_EVERY
         CareRow(
             "Nails",
-            if (nailsDue) "Due for a trim." else "Next trim in ${Duration.between(ui.now, pet.nailsAt!!.plus(PetRules.NAILS_EVERY)).toDays() + 1} days.",
+            if (nailsDue) "Due for a trim." else "Next trim in ${Duration.between(ui.now, pet.nailsAt.plus(PetRules.NAILS_EVERY)).toDays() + 1} days.",
             action = if (nailsDue) "Trim" else null,
             tag = "care_nails",
         ) { trimming = true }

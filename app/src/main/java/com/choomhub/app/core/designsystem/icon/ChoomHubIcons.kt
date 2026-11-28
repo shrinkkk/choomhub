@@ -26,21 +26,6 @@ object ChoomHubIcons {
         }
     }
 
-    val Mailbox: ImageVector by lazy {
-        lineIcon("Messages") {
-            moveTo(4.5f, 6f); lineTo(19.5f, 6f)
-            arcTo(1.5f, 1.5f, 0f, false, true, 21f, 7.5f)
-            lineTo(21f, 16.5f)
-            arcTo(1.5f, 1.5f, 0f, false, true, 19.5f, 18f)
-            lineTo(4.5f, 18f)
-            arcTo(1.5f, 1.5f, 0f, false, true, 3f, 16.5f)
-            lineTo(3f, 7.5f)
-            arcTo(1.5f, 1.5f, 0f, false, true, 4.5f, 6f)
-            close()
-            moveTo(3.6f, 7f); lineTo(12f, 13f); lineTo(20.4f, 7f)
-        }
-    }
-
     val Sparkles: ImageVector by lazy {
         lineIcon("Activities") {
             moveTo(10f, 4f)

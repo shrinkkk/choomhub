@@ -285,10 +285,6 @@ object PetRules {
 
     fun isChonky(state: PetState) = state.weight >= CHONKY_WEIGHT
 
-    /** The need that most needs doing, if any is low. */
-    fun mostUrgent(state: PetState, now: Instant, below: Float = 30f): PetNeed? =
-        levels(state, now).filter { it.value < below }.minByOrNull { it.value }?.key
-
     /** A short line about how it is right now. */
     fun status(state: PetState, now: Instant): String {
         val n = state.name ?: "The cat"

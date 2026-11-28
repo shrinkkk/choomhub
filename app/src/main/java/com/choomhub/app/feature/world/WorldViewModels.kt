@@ -150,8 +150,6 @@ class MeetupViewModel @Inject constructor(
 
     fun setDate(date: LocalDate) = now(MeetupEdit(date = date))
 
-    fun setMinutes(minutes: Int?) = if (minutes == null) now(MeetupEdit(clear = setOf("minutes"))) else now(MeetupEdit(minutes = minutes.coerceIn(0, MeetupRules.MAX_MINUTES)))
-
     /** Hours and minutes as they're typed: saved after a pause, no button needed. */
     fun typeMinutes(minutes: Int?) = later("minutes", if (minutes == null) MeetupEdit(clear = setOf("minutes")) else MeetupEdit(minutes = minutes.coerceIn(0, MeetupRules.MAX_MINUTES)))
 
@@ -550,15 +548,6 @@ class MeetupViewModel @Inject constructor(
         val m = meetup.value ?: return
         viewModelScope.launch { meetups.removePhoto(m, photoId) }
     }
-
-    /** Moves a photo earlier (negative) or later; to the very front makes it the thumbnail. */
-    fun movePhoto(photoId: String, by: Int) {
-        val m = meetup.value ?: return
-        val order = MeetupRules.move(m.photoIds, photoId, by)
-        if (order != m.photoIds) viewModelScope.launch { meetups.reorder(m, order) }
-    }
-
-    fun makeFirst(photoId: String) = movePhoto(photoId, -MeetupRules.MAX_PHOTOS)
 
     /** The photos in a new order, from dragging them about; the first is the cover. */
     fun reorderTo(order: List<String>) {

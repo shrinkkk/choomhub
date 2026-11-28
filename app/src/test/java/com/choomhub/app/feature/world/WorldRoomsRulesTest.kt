@@ -32,16 +32,6 @@ class WorldRoomsRulesTest {
         )
 
     @Test
-    fun photosMoveWithinTheRowAndTheFrontOneIsTheThumbnail() {
-        val order = listOf("a", "b", "c", "d")
-        assertEquals(listOf("a", "c", "b", "d"), MeetupRules.move(order, "c", -1))
-        assertEquals(listOf("a", "b", "d", "c"), MeetupRules.move(order, "c", 1))
-        assertEquals(listOf("d", "a", "b", "c"), MeetupRules.move(order, "d", -MeetupRules.MAX_PHOTOS))
-        assertEquals(order, MeetupRules.move(order, "d", 5))
-        assertEquals(order, MeetupRules.move(order, "zz", 1))
-    }
-
-    @Test
     fun durationsReadLikeAClock() {
         assertEquals("45m", MeetupRules.duration(45))
         assertEquals("6h", MeetupRules.duration(360))

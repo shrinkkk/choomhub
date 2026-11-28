@@ -328,7 +328,11 @@ class ScreenshotCaptureTest {
     /** Small, older-phone size to check nothing clips. */
     @Test
     @Config(qualifiers = "w320dp-h640dp-hdpi")
-    fun smallPhoneHome() = capture("small_home")
+    fun smallPhoneHome() {
+        // Once home has loaded: straight away it can still be the starting screen.
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("home_list").fetchSemanticsNodes().isNotEmpty() }
+        capture("small_home")
+    }
 }
 
 internal fun screenshotDir(): File = File("build/outputs/screenshots").apply { mkdirs() }

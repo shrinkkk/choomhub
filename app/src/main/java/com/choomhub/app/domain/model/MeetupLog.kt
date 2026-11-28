@@ -206,15 +206,6 @@ object MeetupRules {
         else -> "${minutes / 60}h ${minutes % 60}m"
     }
 
-    /** Moves photo [id] by [by] places (clamped); moving it to the front makes it the thumbnail. */
-    fun move(order: List<String>, id: String, by: Int): List<String> {
-        val i = order.indexOf(id)
-        if (i < 0) return order
-        val j = (i + by).coerceIn(0, order.lastIndex)
-        if (i == j) return order
-        return order.toMutableList().apply { removeAt(i); add(j, id) }
-    }
-
     /** Places within about 300 m of each other count as one pin. */
     fun samePlace(a: MeetupPlace, b: MeetupPlace): Boolean {
         if (!a.hasPin || !b.hasPin) return false

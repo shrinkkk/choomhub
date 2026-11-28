@@ -15,10 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
@@ -26,15 +23,6 @@ import com.choomhub.app.core.designsystem.theme.LocalAmbientMotionEnabled
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
-
-/** A crescent moon with a faint halo. */
-@Composable
-fun CrescentMoon(
-    modifier: Modifier = Modifier,
-    color: Color = ChoomHubTheme.colors.lavender,
-) {
-    Canvas(modifier) { drawCrescentAt(center, size.minDimension / 3f, color) }
-}
 
 @Immutable
 private data class Star(val x: Float, val y: Float, val radius: Float, val alpha: Float, val phase: Float)

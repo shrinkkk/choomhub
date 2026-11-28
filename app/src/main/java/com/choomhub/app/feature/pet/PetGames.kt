@@ -64,7 +64,6 @@ import com.choomhub.app.domain.model.PetOutcome
 import com.choomhub.app.domain.model.PetRules
 import com.choomhub.app.domain.model.PetTrait
 import com.choomhub.app.feature.home.meetup.CatExpression
-import com.choomhub.app.feature.pet.art.PetBuild
 import com.choomhub.app.feature.pet.art.PetCat
 import com.choomhub.app.feature.pet.art.PetPose
 import com.choomhub.app.feature.pet.art.bubble
@@ -274,7 +273,7 @@ private fun scoreLine(toy: String, score: Int) = when (toy) {
 /** Where the marker is (0..1): a swing that speeds up a little with each try. */
 private fun Round.marker(): Float {
     val speed = 1.4f + tries * 0.25f
-    return 0.5f + 0.48f * sin(clock * speed).toFloat()
+    return 0.5f + 0.48f * sin(clock * speed)
 }
 
 @Composable
@@ -607,7 +606,7 @@ private fun BoxWithConstraintsScope.BubbleGame(ui: PetUi, round: Round, animate:
             bubbles += Bubble(0.1f + random.nextFloat() * 0.8f, 1.1f, 0.03f + random.nextFloat() * 0.05f, random.nextFloat() * 6f)
             spawn = 0.5f + random.nextFloat() * 0.5f
         }
-        bubbles.forEach { it.y -= dt * (0.18f + (0.08f - it.r)); it.x += sin(round.clock * 2f + it.wobble).toFloat() * dt * 0.05f }
+        bubbles.forEach { it.y -= dt * (0.18f + (0.08f - it.r)); it.x += sin(round.clock * 2f + it.wobble) * dt * 0.05f }
         bubbles.removeAll { it.y < -0.1f }
         pops = pops.map { it.first to it.second + dt }.filter { it.second < 0.35f }
         tick++

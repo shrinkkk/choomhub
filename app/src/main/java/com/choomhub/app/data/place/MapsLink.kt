@@ -69,7 +69,9 @@ object MapsLink {
         if (lat == null) {
             Regex("@(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)").find(url)?.let { lat = it.groupValues[1].toDouble(); lon = it.groupValues[2].toDouble() }
         }
-        if (lat != null && (lat!! !in -90.0..90.0 || lon!! !in -180.0..180.0)) { lat = null; lon = null }
+        val la = lat
+        val lo = lon
+        if (la != null && lo != null && (la !in -90.0..90.0 || lo !in -180.0..180.0)) { lat = null; lon = null }
         // The name: /maps/place/Vishal+Mega+Mall/..., or a q= that isn't just numbers ("Name, address").
         val placePart = Regex("/maps/place/([^/@?]+)").find(url)?.groupValues?.get(1)?.let { decode(it.replace('+', ' ')) }
         val q = listOf("q", "query").firstNotNullOfOrNull { k -> params[k]?.takeIf { coords.find(it) == null && it.isNotBlank() } }

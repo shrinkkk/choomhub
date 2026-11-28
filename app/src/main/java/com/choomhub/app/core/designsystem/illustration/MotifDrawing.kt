@@ -20,11 +20,8 @@ internal fun svgPath(d: String): Path = PathParser().parsePathString(d).toPath()
 
 /** Parsed motif paths, created once. */
 internal object MotifShapes {
-    val ravenBranch by lazy { svgPath(MotifPaths.RAVEN_BRANCH) }
-    val ravenTwig by lazy { svgPath(MotifPaths.RAVEN_TWIG) }
     val ravenLegs by lazy { svgPath(MotifPaths.RAVEN_LEGS) }
     val ravenBody by lazy { svgPath(MotifPaths.RAVEN_BODY) }
-    val ravenWingLines by lazy { svgPath(MotifPaths.RAVEN_WING_LINES) }
     val mothForewings by lazy { svgPath(MotifPaths.MOTH_FOREWINGS) }
     val mothHindwings by lazy { svgPath(MotifPaths.MOTH_HINDWINGS) }
     val mothVeins by lazy { svgPath(MotifPaths.MOTH_VEINS) }
@@ -38,7 +35,6 @@ internal object MotifShapes {
     val keyBit by lazy { svgPath(MotifPaths.KEY_BIT) }
     val flyingCrow by lazy { svgPath(MotifPaths.FLYING_CROW) }
     val webThreads by lazy { svgPath(MotifPaths.WEB_THREADS) }
-    val spiderLegs by lazy { svgPath(MotifPaths.SPIDER_LEGS) }
     val catBack by lazy { svgPath(MotifPaths.CAT_BACK) }
     val catTail by lazy { svgPath(MotifPaths.CAT_TAIL) }
     val moonCrescent by lazy { svgPath(MotifPaths.MOON_CRESCENT) }
@@ -58,11 +54,6 @@ internal inline fun DrawScope.onGrid(crossinline block: DrawScope.() -> Unit) {
 /** Draws [path] (authored on the 100 grid) at [topLeft] with a uniform [scale], in the current coordinates. */
 internal inline fun DrawScope.placed(topLeft: Offset, scale: Float, crossinline block: DrawScope.() -> Unit) {
     translate(topLeft.x, topLeft.y) { scale(scale, scale, pivot = Offset.Zero) { block() } }
-}
-
-internal fun DrawScope.fillWithRim(path: Path, fill: Color, rim: Color, rimAlpha: Float, rimWidth: Float) {
-    drawPath(path, fill)
-    drawPath(path, rim.copy(alpha = rimAlpha), style = Stroke(width = rimWidth, join = StrokeJoin.Round))
 }
 
 internal fun DrawScope.strokePath(path: Path, color: Color, width: Float) {
