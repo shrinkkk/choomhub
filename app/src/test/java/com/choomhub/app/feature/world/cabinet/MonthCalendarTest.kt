@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
 import com.choomhub.app.ui.screenshotDir
@@ -76,6 +77,29 @@ class MonthCalendarTest {
         compose.onNodeWithTag("day_2026-10-03").performClick()
         compose.onNodeWithTag("date_ok").performClick()
         assertEquals(LocalDate.of(2026, 10, 3), picked)
+    }
+
+    @Test
+    // Robolectric never settles with a text field in a pop-up at 411x891; a phone does.
+    @Config(qualifiers = "xxhdpi")
+    fun theFindPanelTakesASearchOrALink() {
+        var searched: String? = null
+        var linked: String? = null
+        compose.setContent {
+            ChoomHubTheme {
+                Box(Modifier.fillMaxSize().background(ChoomHubTheme.colors.night)) {
+                    FindPanel(com.choomhub.app.feature.world.MeetupViewModel.Finding(0, null, "Vishal Mall"), searching = false, error = null, onSearch = { searched = it }, onLink = { linked = it }, onDismiss = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        File(screenshotDir(), "find_panel.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        compose.onNodeWithTag("find_search").performClick()
+        assertEquals("Vishal Mall", searched)
+        compose.onNodeWithTag("find_link").performTextInput("https://maps.app.goo.gl/x")
+        compose.onNodeWithTag("find_use_link").performClick()
+        assertEquals("https://maps.app.goo.gl/x", linked)
     }
 
     @Test

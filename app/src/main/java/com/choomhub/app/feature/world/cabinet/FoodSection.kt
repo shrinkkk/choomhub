@@ -28,11 +28,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -77,7 +79,9 @@ internal fun FoodEditor(
 ) {
     val colors = ChoomHubTheme.colors
     var name by rememberSaveable(food.id) { mutableStateOf(food.name) }
-    LaunchedEffect(food.name) { if (food.name != name) name = food.name }
+    var focused by remember { mutableStateOf(false) }
+    // What's saved only replaces what's in the box while you're not typing in it.
+    LaunchedEffect(food.name, focused) { if (!focused && food.name != name) name = food.name }
     var remark by rememberSaveable(food.id + "r") { mutableStateOf(food.remark.orEmpty()) }
     Column(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
@@ -91,9 +95,12 @@ internal fun FoodEditor(
                 value = name,
                 onValueChange = { name = it.take(MeetupRules.MAX_PLACE); onName(name) },
                 label = "Where we ate",
-                supportingText = if (food.hasPin) listOfNotNull("Found ✓", PlaceRules.shortAddress(food.address, food.name)).joinToString(" · ") else "FIND it to pick the exact outlet",
-                onDone = { onFind(name) },
-                modifier = Modifier.weight(1f).testTag("food_name_$index"),
+                supportingText = when {
+                    food.hasPin -> listOfNotNull("Found ✓", PlaceRules.shortAddress(food.address, food.name)).joinToString(" · ")
+                    food.link != null -> "Maps link saved ✓"
+                    else -> "FIND it to pick the exact outlet"
+                },
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.testTag("food_name_$index"),
             )
             Box(
                 Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Remove this place", onClick = onRemove).testTag("food_remove_$index"),

@@ -35,12 +35,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * couples/{id}/meetups/{mid}  { date "2026-11-27", minutes?, live, startedAt?, places? [{ name, lat?, lon? }], note?,
+ * couples/{id}/meetups/{mid}  { date "2026-11-27", minutes?, live, startedAt?, places? [{ name, lat?, lon?, address?, link?, cover? }], note?,
  *                               did [..], extras [..], firsts [..], photos [ids, in order], thumbs {id: small JPEG}, stamps {id: "21:43"},
  *                               by, createdAt, updatedBy, updatedAt }
  * couples/{id}/meetups/{mid}/photos/{pid}  { data, by, at }  the full picture
  * couples/{id}/meetups/{mid}/foods/{fid}  { name, address?, lat?, lon?, remark?, scores {uid: 1-10}, photos [ids],
- *                                          thumbs {id: small JPEG}, stamps {id: "21:43"}, by, createdAt, updatedBy, updatedAt }
+ *                                          link?, thumbs {id: small JPEG}, stamps {id: "21:43"}, by, createdAt, updatedBy, updatedAt }
  * couples/{id}/meetups/{mid}/foods/{fid}/photos/{pid}  { data, by, at }
  *
  * The small pictures live on the meetup itself, so the cabinet, the sky and the map never load
@@ -121,7 +121,7 @@ class FirestoreMeetupLogRepository @Inject constructor(
             edit.date?.let { put("date", it.toString()) }
             edit.minutes?.let { put("minutes", it.coerceIn(0, MeetupRules.MAX_MINUTES)); put("live", false) }
             edit.places?.let { list ->
-                put("places", MeetupRules.cleanPlaces(list).map { p -> buildMap { put("name", p.name); p.lat?.let { put("lat", it) }; p.lon?.let { put("lon", it) }; p.address?.let { put("address", it) } } })
+                put("places", MeetupRules.cleanPlaces(list).map { p -> buildMap { put("name", p.name); p.lat?.let { put("lat", it) }; p.lon?.let { put("lon", it) }; p.address?.let { put("address", it) }; p.link?.let { put("link", it) }; if (p.cover) put("cover", true) } })
                 // The single place older versions kept goes; the list replaces it.
                 put("place", FieldValue.delete()); put("lat", FieldValue.delete()); put("lon", FieldValue.delete())
             }
@@ -224,6 +224,7 @@ class FirestoreMeetupLogRepository @Inject constructor(
             edit.address?.let { put("address", MeetupRules.clean(it, MeetupRules.MAX_ADDRESS) ?: FieldValue.delete()) }
             if (edit.lat != null && edit.lon != null) { put("lat", edit.lat); put("lon", edit.lon) }
             edit.remark?.let { put("remark", MeetupRules.clean(it, MeetupRules.MAX_REMARK) ?: FieldValue.delete()) }
+            edit.link?.let { put("link", MeetupRules.cleanLink(it) ?: FieldValue.delete()) }
             edit.clear.forEach { field ->
                 if (field == "pin") { put("lat", FieldValue.delete()); put("lon", FieldValue.delete()) } else put(field, FieldValue.delete())
             }
@@ -284,6 +285,7 @@ class FirestoreMeetupLogRepository @Inject constructor(
                 lat = doc.getDouble("lat"),
                 lon = doc.getDouble("lon"),
                 remark = doc.getString("remark"),
+                link = doc.getString("link"),
                 myScore = scores[me],
                 theirScore = scores.entries.firstOrNull { it.key != me }?.value,
                 photos = photos.map { id -> MeetupPhoto(id, (thumbs[id] as? Blob)?.toBytes()) },
@@ -296,7 +298,7 @@ class FirestoreMeetupLogRepository @Inject constructor(
         fun placesFrom(doc: DocumentSnapshot): List<MeetupPlace> {
             val list = (doc.get("places") as? List<*>)?.mapNotNull { item ->
                 val map = item as? Map<*, *> ?: return@mapNotNull null
-                MeetupPlace((map["name"] as? String).orEmpty(), (map["lat"] as? Number)?.toDouble(), (map["lon"] as? Number)?.toDouble(), map["address"] as? String)
+                MeetupPlace((map["name"] as? String).orEmpty(), (map["lat"] as? Number)?.toDouble(), (map["lon"] as? Number)?.toDouble(), map["address"] as? String, map["link"] as? String, map["cover"] == true)
             }
             if (list != null) return list
             val old = MeetupPlace(doc.getString("place").orEmpty(), doc.getDouble("lat"), doc.getDouble("lon"))

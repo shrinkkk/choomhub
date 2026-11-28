@@ -1,5 +1,7 @@
 package com.choomhub.app.feature.world.cabinet
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.focus.onFocusChanged
 import com.choomhub.app.data.place.PlaceRules
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -502,7 +504,7 @@ internal fun PlaceChoicesPanel(c: MeetupViewModel.PlaceChoices, onChoose: (Found
         }
         }
         Text(
-            "Not here? Add the area (\"${c.typed} Shalimar Bagh\") and find it again; the name stays as the place's own. Or pin it yourself.",
+            "Not here? Search with other words, or paste its Google Maps link instead. Or pin it yourself.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.textFaint,
             textAlign = TextAlign.Center,
@@ -556,6 +558,10 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
     val foods by viewModel.foods.collectAsStateWithLifecycle()
     val names by viewModel.names.collectAsStateWithLifecycle()
     var draggingPlace by remember { mutableStateOf<Int?>(null) }
+    var activePlace by rememberSaveable { mutableStateOf(0) }
+    val finding by viewModel.finding.collectAsStateWithLifecycle()
+    val findError by viewModel.findError.collectAsStateWithLifecycle()
+    val searching by viewModel.searching.collectAsStateWithLifecycle()
     var placeDrag by remember { mutableFloatStateOf(0f) }
     val placeHeights = remember { mutableStateMapOf<Int, Int>() }
     var removingFoodPhoto by rememberSaveable { mutableStateOf<String?>(null) }
@@ -587,6 +593,16 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
             Spacer(Modifier.height(8.dp))
             ChoomHubPrimaryButton("Done", { pinning = null }, Modifier.fillMaxWidth())
         }
+    }
+    finding?.let { f ->
+        FindPanel(
+            f,
+            searching = searching,
+            error = findError,
+            onSearch = viewModel::search,
+            onLink = viewModel::useLink,
+            onDismiss = viewModel::closeFind,
+        )
     }
     choices?.let { c -> PlaceChoicesPanel(c, onChoose = viewModel::choose, onPinMyself = { viewModel.choose(null); pinning = c.index }) }
     removing?.let { pid ->
@@ -721,6 +737,10 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                     index = index,
                     place = place,
                     count = shown.size,
+                    active = index == activePlace.coerceIn(0, shown.lastIndex),
+                    cover = index == shown.indexOfFirst { it.cover }.coerceAtLeast(0),
+                    onActive = { activePlace = index },
+                    onCover = { viewModel.setCover(index) },
                     handle = Modifier
                         .pointerInput(index, shown.size) {
                             detectDragGestures(
@@ -734,6 +754,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                                     val to = dragTarget(index, placeDrag, placeHeights, shown.size)
                                     draggingPlace = null
                                     placeDrag = 0f
+                                    if (activePlace == index) activePlace = to
                                     viewModel.movePlace(index, to)
                                 },
                                 onDragCancel = { draggingPlace = null; placeDrag = 0f },
@@ -746,7 +767,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                             )
                         },
                     onName = { viewModel.setPlaceName(index, it) },
-                    onFind = { viewModel.findPlace(index) },
+                    onFind = { viewModel.openFind(index) },
                     onHere = {
                         if (viewModel.canFindHere) viewModel.useHere(index) else {
                             locatingFor = index
@@ -758,9 +779,9 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                 )
                 }
             }
-            if (shown.size > 1) Text("Drag ⠿ to change the order.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint)
+            if (shown.size > 1) Text("Drag ⠿ to change the order. ★ is the one the postcard shows.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint)
             if (shown.size < MeetupRules.MAX_PLACES && shown.last().name.isNotBlank()) {
-                SmallAction("+ ANOTHER PLACE", "meetup_add_place") { viewModel.addPlace() }
+                SmallAction("+ ANOTHER PLACE", "meetup_add_place") { activePlace = shown.size; viewModel.addPlace() }
                 Text("Went somewhere after? Add it in order; the date page lists them as your route.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint, modifier = Modifier.padding(top = 4.dp))
             }
         }
@@ -822,7 +843,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                     food = food,
                     partner = names.partnerName ?: "Them",
                     onName = { viewModel.setFoodName(food.id, it) },
-                    onFind = { viewModel.findFood(food.id, it) },
+                    onFind = { viewModel.openFindFood(food.id, it) },
                     onRate = { viewModel.rate(food.id, it) },
                     onRemark = { viewModel.setRemark(food.id, it) },
                     onTake = {
@@ -906,10 +927,26 @@ private fun ValueBox(text: String, action: String, modifier: Modifier = Modifier
 /** One place of the day: its name, whether it's on the map, and ways to put it there. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlaceRow(index: Int, place: MeetupPlace, count: Int, handle: Modifier, onName: (String) -> Unit, onFind: () -> Unit, onHere: () -> Unit, onPin: () -> Unit, onRemove: () -> Unit) {
+private fun PlaceRow(
+    index: Int,
+    place: MeetupPlace,
+    count: Int,
+    active: Boolean,
+    cover: Boolean,
+    onActive: () -> Unit,
+    onCover: () -> Unit,
+    handle: Modifier,
+    onName: (String) -> Unit,
+    onFind: () -> Unit,
+    onHere: () -> Unit,
+    onPin: () -> Unit,
+    onRemove: () -> Unit,
+) {
     val colors = ChoomHubTheme.colors
     var text by rememberSaveable(index) { mutableStateOf(place.name) }
-    LaunchedEffect(place.name) { if (place.name != text) text = place.name }
+    var focused by remember { mutableStateOf(false) }
+    // What's saved only replaces what's in the box while you're not typing in it.
+    LaunchedEffect(place.name, focused) { if (!focused && place.name != text) text = place.name }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("meetup_place_row_$index")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (count > 1) {
@@ -925,21 +962,113 @@ private fun PlaceRow(index: Int, place: MeetupPlace, count: Int, handle: Modifie
                 value = text,
                 onValueChange = { text = it.take(MeetupRules.MAX_PLACE); onName(text) },
                 label = if (index == 0) "Place" else "Then",
-                supportingText = if (place.hasPin) listOfNotNull("On the map ✓", PlaceRules.shortAddress(place.address, place.name)).joinToString(" · ") else "Not on the map yet",
-                onDone = onFind,
-                modifier = Modifier.weight(1f).testTag(if (index == 0) "meetup_place" else "meetup_place_$index"),
+                supportingText = when {
+                    place.hasPin -> listOfNotNull("On the map ✓", PlaceRules.shortAddress(place.address, place.name)).joinToString(" · ")
+                    place.link != null -> "Maps link saved ✓"
+                    else -> "Not on the map yet"
+                },
+                modifier = Modifier.weight(1f)
+                    .onFocusChanged { focused = it.isFocused; if (it.isFocused) onActive() }
+                    .testTag(if (index == 0) "meetup_place" else "meetup_place_$index"),
             )
             if (count > 1) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Remove this place", onClick = onRemove).testTag("meetup_place_remove_$index"),
+                    Modifier.size(36.dp).clip(CircleShape)
+                        .clickable(role = Role.RadioButton, onClickLabel = "Show this one on the postcard", onClick = onCover)
+                        .semantics { selected = cover; contentDescription = if (cover) "Shows on the postcard" else "Show on the postcard" }
+                        .testTag("meetup_place_cover_$index"),
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (cover) "★" else "☆", fontSize = 19.sp, color = if (cover) colors.candle else colors.textFaint) }
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Remove this place", onClick = onRemove).testTag("meetup_place_remove_$index"),
                     contentAlignment = Alignment.Center,
                 ) { Icon(PointIcons.Close, contentDescription = "Remove this place", tint = colors.textFaint, modifier = Modifier.size(16.dp)) }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp, start = if (count > 1) 58.dp else 0.dp)) {
-            SmallAction("FIND ON THE MAP", if (index == 0) "meetup_find" else "meetup_find_$index", onFind)
-            SmallAction("USE WHERE WE ARE", if (index == 0) "meetup_here" else "meetup_here_$index", onHere)
-            SmallAction("PIN IT MYSELF", if (index == 0) "meetup_pin" else "meetup_pin_$index", onPin)
+        // Ways to put it on the map: only under the one you're working on.
+        if (active) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp, start = if (count > 1) 58.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ActionChip("FIND ON MAP", if (index == 0) "meetup_find" else "meetup_find_$index", Modifier.weight(1.2f), onFind)
+                ActionChip("WE'RE HERE", if (index == 0) "meetup_here" else "meetup_here_$index", Modifier.weight(1f), onHere)
+                ActionChip("PIN IT", if (index == 0) "meetup_pin" else "meetup_pin_$index", Modifier.weight(0.8f), onPin)
+            }
+        } else {
+            Text(
+                "Edit",
+                style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 9.sp),
+                color = colors.lavender.copy(alpha = 0.7f),
+                modifier = Modifier.padding(start = if (count > 1) 58.dp else 0.dp, top = 2.dp)
+                    .clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClickLabel = "Show ways to put it on the map", onClick = onActive)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .testTag("meetup_place_more_$index"),
+            )
+        }
+    }
+}
+
+/** A small outlined action that shares a row with others, its label shrinking to fit. */
+@Composable
+internal fun ActionChip(text: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = ChoomHubTheme.colors
+    Box(
+        modifier.clip(MaterialTheme.shapes.small).border(1.dp, colors.lavender.copy(alpha = 0.3f), MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp).testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) { OneLineText(text, style = ChoomHubTextStyles.Eyebrow, color = colors.lavender) }
+}
+
+/**
+ * Finding a place on the map: type what to look up (the name you gave it stays as it is), or
+ * paste the place's Google Maps link, which also becomes what tapping the place opens.
+ */
+@Composable
+internal fun FindPanel(
+    finding: MeetupViewModel.Finding,
+    searching: Boolean,
+    error: String?,
+    onSearch: (String) -> Unit,
+    onLink: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ChoomHubTheme.colors
+    var query by rememberSaveable(finding) { mutableStateOf(finding.initial) }
+    var link by rememberSaveable(finding) { mutableStateOf("") }
+    InkPanel(onDismiss, Modifier.testTag("find_panel")) {
+        // Scrolls, so the link box stays in reach on a small screen with the keyboard up.
+        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(if (finding.foodId != null) "Find the outlet" else "Find it on the map", style = MaterialTheme.typography.headlineSmall, color = colors.textMain, textAlign = TextAlign.Center)
+        Text("the name you gave it stays", style = ChoomHubTextStyles.Handwritten, color = colors.pink, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        ChoomHubTextField(
+            query,
+            { query = it.take(120) },
+            label = "Look up (add the area if you like)",
+            onDone = { onSearch(query) },
+            modifier = Modifier.fillMaxWidth().testTag("find_query"),
+        )
+        ChoomHubPrimaryButton(if (searching) "Looking…" else "Search", { if (!searching) onSearch(query) }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("find_search"))
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(1.dp).background(colors.lavender.copy(alpha = 0.2f)))
+            Text("  OR  ", style = ChoomHubTextStyles.Eyebrow, color = colors.textFaint)
+            Box(Modifier.weight(1f).height(1.dp).background(colors.lavender.copy(alpha = 0.2f)))
+        }
+        ChoomHubTextField(
+            link,
+            { link = it.take(MeetupRules.MAX_LINK + 200) },
+            label = "Paste a Google Maps link",
+            keyboardType = KeyboardType.Uri,
+            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+            onDone = { if (link.isNotBlank()) onLink(link) },
+            modifier = Modifier.fillMaxWidth().testTag("find_link"),
+        )
+        Text("In Maps: open the place, tap Share, Copy link. Tapping it here will open that exact place.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint, modifier = Modifier.padding(top = 4.dp))
+        TextButton({ if (link.isNotBlank() && !searching) onLink(link) }, Modifier.fillMaxWidth().testTag("find_use_link")) {
+            OneLineText("USE THIS LINK", style = MaterialTheme.typography.labelLarge, color = colors.lavender)
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.pink, textAlign = TextAlign.Center, modifier = Modifier.testTag("find_error")) }
         }
     }
 }
@@ -964,14 +1093,15 @@ private fun LinesEditor(
     val shown = lines.ifEmpty { listOf("") }
     shown.forEachIndexed { index, line ->
         var text by rememberSaveable(tag, index) { mutableStateOf(line) }
-        LaunchedEffect(line) { if (line != text) text = line }
+        var focused by remember { mutableStateOf(false) }
+        LaunchedEffect(line, focused) { if (!focused && line != text) text = line }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
             ChoomHubTextField(
                 text,
                 { text = it.take(maxLength); onChange(index, text) },
                 label = placeholder(index),
                 capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
-                modifier = Modifier.weight(1f).testTag(if (index == 0) tag else "${tag}_$index"),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.testTag(if (index == 0) tag else "${tag}_$index"),
             )
             if (shown.size > 1 || line.isNotBlank()) {
                 Box(
@@ -1015,7 +1145,9 @@ private fun PhotoGrid(
                 val lifted = dragging == id
                 Box(
                     Modifier
-                        .onGloballyPositioned { c -> grid?.let { g -> if (g.isAttached && c.isAttached) bounds[id] = g.localBoundingBoxOf(c) } }
+                        // Where it sits in the grid, measured only while it isn't lifted: lifted, the
+                        // measurement would include the drag itself and count it twice.
+                        .onGloballyPositioned { c -> grid?.let { g -> if (dragging != id && g.isAttached && c.isAttached) bounds[id] = g.localBoundingBoxOf(c) } }
                         .zIndex(if (lifted) 1f else 0f)
                         .graphicsLayer {
                             if (lifted) {

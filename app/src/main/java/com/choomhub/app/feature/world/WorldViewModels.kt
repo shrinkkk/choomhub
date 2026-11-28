@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -168,14 +169,23 @@ class MeetupViewModel @Inject constructor(
         val next = places.value.toMutableList().also(block)
         draft.value = next
         val edit = MeetupEdit(places = next)
+        // The working copy goes once the saved list has caught up with it, not before: showing
+        // the older saved list for a moment would undo letters just typed.
+        val done: suspend () -> Unit = {
+            if (next.none { it.isBlank }) {
+                val saved = MeetupRules.cleanPlaces(next)
+                kotlinx.coroutines.withTimeoutOrNull(3_000) { meetup.first { it?.places == saved } }
+                if (draft.value == next) draft.value = null
+            }
+        }
         if (typing) {
-            later("places", edit) { if (draft.value == next && next.none { it.isBlank }) draft.value = null }
+            later("places", edit) { viewModelScope.launch { done() } }
         } else {
             pending.remove("places")?.cancel()
             unsaved.remove("places")
             viewModelScope.launch {
                 meetups.edit(id, edit)
-                if (draft.value == next && next.none { it.isBlank }) draft.value = null
+                done()
             }
         }
     }
@@ -199,15 +209,25 @@ class MeetupViewModel @Inject constructor(
     fun setPlaceName(index: Int, text: String) = changePlaces(typing = true) { if (it.reach(index)) it[index] = it[index].copy(name = text.take(MeetupRules.MAX_PLACE)) }
 
     /**
-     * Puts place [index] on the map. [name] replaces the typed one when [rename] (a match picked
-     * from a search, which has its own name); otherwise it only fills an empty name.
+     * Puts place [index] on the map (a new spot: any link it had goes, unless [link] is the new
+     * one). The name you typed stays as it is; [name] only fills it in when it's empty.
      */
-    private fun pin(index: Int, lat: Double, lon: Double, name: String? = null, address: String? = null, rename: Boolean = false) = changePlaces {
+    private fun pin(index: Int, lat: Double?, lon: Double?, name: String? = null, address: String? = null, link: String? = null) = changePlaces {
         if (it.reach(index)) {
             val old = it[index]
-            val newName = if (rename && !name.isNullOrBlank()) name else old.name.ifBlank { name.orEmpty() }
-            it[index] = old.copy(lat = lat, lon = lon, name = newName.take(MeetupRules.MAX_PLACE), address = address)
+            it[index] = old.copy(
+                lat = lat ?: old.lat.takeIf { link != null },
+                lon = lon ?: old.lon.takeIf { link != null },
+                name = old.name.ifBlank { name.orEmpty() }.take(MeetupRules.MAX_PLACE),
+                address = address ?: old.address.takeIf { lat == null && link != null },
+                link = link,
+            )
         }
+    }
+
+    /** Marks place [index] as the one the postcard shows (only one is). */
+    fun setCover(index: Int) = changePlaces { list ->
+        if (index in list.indices) list.indices.forEach { i -> list[i] = list[i].copy(cover = i == index) }
     }
 
     /** Dragged place [from] to [to]: the route follows the new order. */
@@ -219,6 +239,97 @@ class MeetupViewModel @Inject constructor(
     /** What a search found: which one it was. [foodId] when it's for an outlet, else place [index]. */
     data class PlaceChoices(val index: Int, val typed: String, val options: List<FoundPlace>, val foodId: String? = null)
 
+    // --- Finding a place or an outlet on the map: a search, or a pasted Google Maps link ---
+
+    /** The find pop-up, open for place [index] or outlet [foodId], starting from [initial]. */
+    data class Finding(val index: Int, val foodId: String?, val initial: String)
+
+    private val _finding = MutableStateFlow<Finding?>(null)
+    val finding: StateFlow<Finding?> = _finding.asStateFlow()
+
+    private val _findError = MutableStateFlow<String?>(null)
+    val findError: StateFlow<String?> = _findError.asStateFlow()
+
+    private val _searching = MutableStateFlow(false)
+    val searching: StateFlow<Boolean> = _searching.asStateFlow()
+
+    fun openFind(index: Int) {
+        _findError.value = null
+        _finding.value = Finding(index, null, places.value.getOrNull(index)?.name.orEmpty())
+    }
+
+    fun openFindFood(foodId: String, typed: String) {
+        _findError.value = null
+        _finding.value = Finding(-1, foodId, typed)
+    }
+
+    fun closeFind() {
+        _finding.value = null
+        _findError.value = null
+    }
+
+    /**
+     * Looks up what's typed in the pop-up (not the name: that's only for showing) and asks which
+     * of the matches it was.
+     */
+    fun search(query: String) {
+        val f = _finding.value ?: return
+        val text = query.trim()
+        if (text.isBlank()) {
+            _findError.value = "Type what to look for."
+            return
+        }
+        viewModelScope.launch {
+            _searching.value = true
+            _findError.value = null
+            val hits = placesFinder.searchAll(text, nearToday(f.foodId))
+            _searching.value = false
+            if (_finding.value != f) return@launch
+            if (hits.isEmpty()) {
+                _findError.value = "Nothing found for \u201c$text\u201d. Try other words, or paste its Google Maps link."
+            } else {
+                _finding.value = null
+                _choices.value = PlaceChoices(f.index, text, hits, f.foodId)
+            }
+        }
+    }
+
+    /**
+     * Uses a pasted Google Maps link: tapping the place later opens that exact place, and its spot
+     * goes on the map when the link carries one.
+     */
+    fun useLink(text: String) {
+        val f = _finding.value ?: return
+        viewModelScope.launch {
+            _searching.value = true
+            _findError.value = null
+            val linked = placesFinder.readLink(text)
+            _searching.value = false
+            if (_finding.value != f) return@launch
+            if (linked == null) {
+                _findError.value = "That isn't a Google Maps link. In Maps, open the place, tap Share, and copy the link."
+                return@launch
+            }
+            _finding.value = null
+            if (f.foodId != null) {
+                later(
+                    f.foodId,
+                    FoodEdit(
+                        name = linked.name?.takeIf { foodNameBlank(f.foodId) },
+                        address = linked.address,
+                        lat = linked.lat,
+                        lon = linked.lon,
+                        link = linked.link,
+                    ),
+                    now = true,
+                )
+            } else {
+                pin(f.index, linked.lat, linked.lon, linked.name, linked.address, linked.link)
+            }
+            if (!linked.hasPin) _message.value = "Link saved: tapping the place opens it. It didn't say where on the map, so pin it yourself for the atlas."
+        }
+    }
+
     /** Searches start near where you already were that day. */
     private fun nearToday(skipFood: String? = null): Pair<Double, Double>? {
         val placesPin = places.value.firstOrNull { it.hasPin }?.let { it.lat!! to it.lon!! }
@@ -228,34 +339,18 @@ class MeetupViewModel @Inject constructor(
     private val _choices = MutableStateFlow<PlaceChoices?>(null)
     val choices: StateFlow<PlaceChoices?> = _choices.asStateFlow()
 
-    /** Finds the typed place on the map (Delhi) and asks which of the matches it was. */
-    fun findPlace(index: Int) {
-        val text = places.value.getOrNull(index)?.name?.trim().orEmpty()
-        if (text.isBlank()) return
-        viewModelScope.launch {
-            _busy.value = "Finding it on the map…"
-            val hits = placesFinder.searchAll(text, nearToday())
-            _busy.value = null
-            // Always shown to check, even one match: a name can belong to more than one spot
-            // (Sheesh Mahal in Shalimar Bagh, Sheesh Mahal near Jama Masjid), and the phone's
-            // first guess isn't always yours.
-            if (hits.isEmpty()) _message.value = "Couldn't find that on the map. Add the area (\"$text, Shalimar Bagh\") or pin it yourself."
-            else _choices.value = PlaceChoices(index, text, hits)
-        }
-    }
-
-    /** Picked from the search: it takes the match's own name and address, not the words typed to find it. */
+    /**
+     * Picked from the search: its spot and address. The name you gave it stays (the match's own
+     * name only fills an empty one).
+     */
     fun choose(option: FoundPlace?) {
         val c = _choices.value ?: return
         _choices.value = null
         if (option == null) return
         if (c.foodId != null) {
-            // The words typed to find it give way to its own name.
-            pending.remove("food_name_${c.foodId}")?.cancel()
-            unsaved.remove("food_name_${c.foodId}")
-            later(c.foodId, FoodEdit(name = option.name ?: c.typed, address = option.address, lat = option.lat, lon = option.lon), now = true)
+            later(c.foodId, FoodEdit(name = (option.name ?: c.typed).takeIf { foodNameBlank(c.foodId) }, address = option.address ?: "", lat = option.lat, lon = option.lon, clear = setOf("link")), now = true)
         } else {
-            pin(c.index, option.lat, option.lon, option.name, option.address, rename = true)
+            pin(c.index, option.lat, option.lon, option.name, option.address)
         }
     }
 
@@ -304,8 +399,16 @@ class MeetupViewModel @Inject constructor(
         viewModelScope.launch { meetups.addFood(id) }
     }
 
-    /** Typing the outlet's name (the spot it was found at stays until it's found again). */
-    fun setFoodName(foodId: String, text: String) = later(foodId, FoodEdit(name = text.take(MeetupRules.MAX_PLACE)), key = "food_name_$foodId")
+    /** The outlet names as last typed, ahead of their save. */
+    private val typedFoodNames = HashMap<String, String>()
+
+    private fun foodNameBlank(foodId: String) = (typedFoodNames[foodId] ?: foods.value.firstOrNull { it.id == foodId }?.name).isNullOrBlank()
+
+    /** Typing the outlet's name: only what it's called here (the spot it was found at stays). */
+    fun setFoodName(foodId: String, text: String) {
+        typedFoodNames[foodId] = text
+        later(foodId, FoodEdit(name = text.take(MeetupRules.MAX_PLACE)), key = "food_name_$foodId")
+    }
 
     fun setRemark(foodId: String, text: String) =
         later(foodId, if (text.isBlank()) FoodEdit(clear = setOf("remark")) else FoodEdit(remark = text.take(MeetupRules.MAX_REMARK)), key = "food_remark_$foodId")
@@ -320,19 +423,6 @@ class MeetupViewModel @Inject constructor(
         val food = foods.value.firstOrNull { it.id == foodId } ?: return
         listOf("food_$foodId", "food_name_$foodId", "food_remark_$foodId").forEach { pending.remove(it)?.cancel(); unsaved.remove(it) }
         viewModelScope.launch { meetups.removeFood(id, food) }
-    }
-
-    /** Finds the outlet's typed name on the map (Delhi) and asks which one it was. */
-    fun findFood(foodId: String, typed: String) {
-        val text = typed.trim()
-        if (text.isBlank()) return
-        viewModelScope.launch {
-            _busy.value = "Finding it on the map…"
-            val hits = placesFinder.searchAll(text, nearToday(skipFood = foodId))
-            _busy.value = null
-            if (hits.isEmpty()) _message.value = "Couldn't find that outlet. Try adding the area (\"$text, Rohini\")."
-            else _choices.value = PlaceChoices(-1, text, hits, foodId)
-        }
     }
 
     /** Food photos for one outlet (up to four), made small like the date's own, film-stamped when live. */
@@ -388,9 +478,15 @@ class MeetupViewModel @Inject constructor(
     ) {
         val next = current.value.toMutableList().also(block)
         draft.value = next
-        val done = { if (draft.value == next && next.none { it.isBlank() }) draft.value = null }
+        val done: suspend () -> Unit = {
+            if (next.none { it.isBlank() }) {
+                val saved = next.mapNotNull { MeetupRules.clean(it, 1_000) }
+                kotlinx.coroutines.withTimeoutOrNull(3_000) { meetup.first { m -> (if (key == "firsts") m?.firsts else m?.extras) == saved } }
+                if (draft.value == next) draft.value = null
+            }
+        }
         if (typing) {
-            later(key, edit(next), done)
+            later(key, edit(next)) { viewModelScope.launch { done() } }
         } else {
             pending.remove(key)?.cancel()
             unsaved.remove(key)

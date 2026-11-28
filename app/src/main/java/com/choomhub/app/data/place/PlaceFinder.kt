@@ -100,6 +100,40 @@ class PlaceFinder @Inject constructor(@ApplicationContext private val context: C
         }
     }
 
+    /**
+     * What a pasted Google Maps link points at: a short share link is followed to the long one
+     * first (no key needed, it's an ordinary redirect). Null if it isn't a Google Maps link.
+     */
+    suspend fun readLink(text: String): LinkedPlace? = withContext(Dispatchers.IO) {
+        val link = MapsLink.find(text) ?: return@withContext null
+        if (!MapsLink.isMaps(link)) return@withContext null
+        val resolved = if (MapsLink.isShort(link)) runCatching { follow(link) }.getOrNull() ?: link else link
+        val place = MapsLink.parse(link, resolved)
+        // No address in the link: ask the phone what's at its spot.
+        if (place.address == null && place.hasPin) place.copy(address = addressOf(place.lat!!, place.lon!!)) else place
+    }
+
+    /** Follows redirects by hand (up to five), to see where a short link really goes. */
+    private fun follow(start: String): String {
+        var url = start
+        repeat(5) {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 8_000
+                connection.readTimeout = 8_000
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) ChoomHub")
+                val code = connection.responseCode
+                val next = connection.getHeaderField("Location")
+                if (code !in 300..399 || next.isNullOrBlank()) return url
+                url = URL(URL(url), next).toString()
+            } finally {
+                connection.disconnect()
+            }
+        }
+        return url
+    }
+
     /** The full address of a spot, for a Google search of a place logged before addresses were kept. */
     @Suppress("DEPRECATION")
     suspend fun addressOf(lat: Double, lon: Double): String? = withContext(Dispatchers.IO) {

@@ -520,6 +520,10 @@ describe('focus room', () => {
     await assertSucceeds(updateDoc(ref('bob'), { places: [burrito], updatedBy: 'bob', updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(ref('bob'), { places: [{ ...burrito, address: 'x'.repeat(161) }], updatedBy: 'bob', updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(ref('bob'), { places: [{ ...burrito, address: 5 }], updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    // A pasted Maps link, and the one the postcard shows.
+    await assertSucceeds(updateDoc(ref('bob'), { places: [{ ...burrito, link: 'https://maps.app.goo.gl/AbCd123' }, { name: 'Vishal Mall', cover: true }], updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref('bob'), { places: [{ ...burrito, link: 'javascript:alert(1)' }], updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref('bob'), { places: [{ ...burrito, cover: 'yes' }], updatedBy: 'bob', updatedAt: serverTimestamp() }));
   });
 
   test('where we ate: outlets either of you edits, but each score is only its owner\'s', async () => {
@@ -533,6 +537,8 @@ describe('focus room', () => {
     // Found on the map; Bob writes the shared remark.
     await assertSucceeds(updateDoc(food('alice'), { name: 'California Burrito', address: 'Sector 7, Rohini', lat: 28.7158, lon: 77.115, updatedBy: 'alice', updatedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(food('bob'), { remark: 'the bowl was huge', updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(food('bob'), { link: 'https://maps.app.goo.gl/XyZ', updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(food('bob'), { link: 'http://x.y', updatedBy: 'bob', updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(food('bob'), { remark: 'r'.repeat(201), updatedBy: 'bob', updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(food('bob'), { name: 'n'.repeat(81), updatedBy: 'bob', updatedAt: serverTimestamp() }));
     // Each scores it, out of ten, and only their own.

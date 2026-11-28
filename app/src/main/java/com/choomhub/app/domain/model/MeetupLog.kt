@@ -21,14 +21,22 @@ enum class MeetupActivity(val wire: String, val label: String) {
 }
 
 /**
- * Somewhere you went that day: its name, its spot on the map if it has one, and the address it
- * was found at (so a Google search lands on that exact one).
+ * Somewhere you went that day: the name you gave it (only for showing), its spot on the map if it
+ * has one, the address it was found at, a Google Maps link if you pasted one (tapping it opens
+ * that exact place), and whether it's the one the postcard shows.
  */
-data class MeetupPlace(val name: String, val lat: Double? = null, val lon: Double? = null, val address: String? = null) {
+data class MeetupPlace(
+    val name: String,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val address: String? = null,
+    val link: String? = null,
+    val cover: Boolean = false,
+) {
     val hasPin: Boolean get() = lat != null && lon != null
 
     /** Typed nothing and pinned nothing: not worth keeping. */
-    val isBlank: Boolean get() = name.isBlank() && !hasPin
+    val isBlank: Boolean get() = name.isBlank() && !hasPin && link == null
 }
 
 /** A photo in a meetup: [thumb] is small, for lists; the full picture loads separately. */
@@ -70,8 +78,8 @@ data class MeetupLog(
         minutes
     }
 
-    /** The first place's name, for previews. */
-    val place: String? get() = places.firstOrNull { it.name.isNotBlank() }?.name
+    /** The place the postcard shows: the one marked for it, else the first. */
+    val place: String? get() = (places.firstOrNull { it.cover && it.name.isNotBlank() } ?: places.firstOrNull { it.name.isNotBlank() })?.name
 
     /** The places that are on the map, in order. */
     val pins: List<MeetupPlace> get() = places.filter { it.hasPin }
@@ -101,6 +109,8 @@ data class FoodStop(
     val lat: Double? = null,
     val lon: Double? = null,
     val remark: String? = null,
+    /** A Google Maps link to the outlet, if you pasted one: tapping it opens that exact place. */
+    val link: String? = null,
     /** Your score out of ten, or null if you haven't scored it. */
     val myScore: Int? = null,
     /** Their score out of ten, or null. */
@@ -121,13 +131,14 @@ data class FoodStop(
     val photoIds: List<String> get() = photos.map { it.id }
 }
 
-/** A change to an outlet (null fields stay; [clear] lists ones to empty: "address", "remark", "pin"). */
+/** A change to an outlet (null fields stay; [clear] lists ones to empty: "address", "remark", "link", "pin"). */
 data class FoodEdit(
     val name: String? = null,
     val address: String? = null,
     val lat: Double? = null,
     val lon: Double? = null,
     val remark: String? = null,
+    val link: String? = null,
     val clear: Set<String> = emptySet(),
 )
 
@@ -159,6 +170,10 @@ object MeetupRules {
     const val MAX_FOODS = 6
     const val MAX_FOOD_PHOTOS = 4
     const val MAX_REMARK = 200
+    const val MAX_LINK = 400
+
+    /** A pasted link worth keeping: https only, and not too long. */
+    fun cleanLink(link: String?): String? = link?.trim()?.takeIf { it.startsWith("https://") && it.length <= MAX_LINK && it.none(Char::isWhitespace) }
 
     /** Scores out of ten, averaged: "8.5", "8" (no ".0"), or null with none. */
     fun average(scores: List<Int>): String? {
@@ -207,10 +222,15 @@ object MeetupRules {
     }
 
     /** The places worth saving: trimmed, blanks dropped, at most [MAX_PLACES]. */
-    fun cleanPlaces(places: List<MeetupPlace>): List<MeetupPlace> = places
-        .map { it.copy(name = clean(it.name, MAX_PLACE).orEmpty(), address = clean(it.address, MAX_ADDRESS)) }
-        .filterNot { it.isBlank }
-        .take(MAX_PLACES)
+    fun cleanPlaces(places: List<MeetupPlace>): List<MeetupPlace> {
+        val kept = places
+            .map { it.copy(name = clean(it.name, MAX_PLACE).orEmpty(), address = clean(it.address, MAX_ADDRESS), link = cleanLink(it.link)) }
+            .filterNot { it.isBlank }
+            .take(MAX_PLACES)
+        // Only one shows on the postcard.
+        val cover = kept.indexOfFirst { it.cover }
+        return kept.mapIndexed { i, p -> if (p.cover && i != cover) p.copy(cover = false) else p }
+    }
 
     /** Meetups in date order (oldest first), for the sky. */
     fun inOrder(all: List<MeetupLog>): List<MeetupLog> = all.sortedWith(compareBy<MeetupLog> { it.date }.thenBy { it.createdAt })

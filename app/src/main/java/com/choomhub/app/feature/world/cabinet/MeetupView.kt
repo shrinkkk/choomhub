@@ -123,10 +123,12 @@ class MeetupViewViewModel @Inject constructor(
     fun foodPhoto(foodId: String, photoId: String): Flow<ByteArray?> = meetups.observeFoodPhoto(id, foodId, photoId)
 
     /**
-     * A Google search for exactly this spot: its name and the address it was found at. One logged
+     * A Google search for exactly this spot: its name and the address it was found at (or, with a pasted Google Maps link, that link). One logged
      * before addresses were kept gets its address looked up from its pin first.
      */
-    suspend fun searchUrl(name: String, address: String?, lat: Double?, lon: Double?): String {
+    suspend fun searchUrl(name: String, address: String?, lat: Double?, lon: Double?, link: String? = null): String {
+        // A pasted Maps link is the exact place: it opens that.
+        if (link != null) return link
         val known = address ?: if (lat != null && lon != null) placeFinder.addressOf(lat, lon) else null
         return PlaceRules.googleSearch(name, known, lat, lon)
     }
@@ -154,8 +156,8 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
     var bigFood by rememberSaveable { mutableStateOf<String?>(null) }
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    val open: (String, String?, Double?, Double?) -> Unit = { name, address, lat, lon ->
-        scope.launch { runCatching { uriHandler.openUri(viewModel.searchUrl(name, address, lat, lon)) } }
+    val open: (String, String?, Double?, Double?, String?) -> Unit = { name, address, lat, lon, link ->
+        scope.launch { runCatching { uriHandler.openUri(viewModel.searchUrl(name, address, lat, lon, link)) } }
     }
     val ui = state
     Column(
@@ -210,7 +212,7 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
         if (m.places.isNotEmpty()) {
             PlaceStack(
                 m.places,
-                onSearch = { i -> m.places.getOrNull(i)?.let { p -> open(p.name, p.address, p.lat, p.lon) } },
+                onSearch = { i -> m.places.getOrNull(i)?.let { p -> open(p.name, p.address, p.lat, p.lon, p.link) } },
                 modifier = Modifier.padding(top = 10.dp).fillMaxWidth().testTag("view_places"),
             )
         }
@@ -258,7 +260,7 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
                     food = food,
                     partner = ui.partner,
                     thumb = { null },
-                    onSearch = { open(food.name, food.address, food.lat, food.lon) },
+                    onSearch = { open(food.name, food.address, food.lat, food.lon, food.link) },
                     onPhoto = { pid -> bigFood = "${food.id}/$pid" },
                 )
             }

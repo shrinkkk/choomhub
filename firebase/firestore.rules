@@ -678,7 +678,9 @@ service cloud.firestore {
         // Where you went that day, in order: up to six, each a name (can be empty when it's
         // only a pin) and maybe a spot. Rules can't loop, so each slot is checked.
         function placeOk(p) {
-          return p is map && p.keys().hasOnly(['name', 'lat', 'lon', 'address'])
+          return p is map && p.keys().hasOnly(['name', 'lat', 'lon', 'address', 'link', 'cover'])
+            && (p.get('link', null) == null || (p.link is string && p.link.size() <= 400 && p.link.matches('^https://[^ ]+$')))
+            && (p.get('cover', null) == null || p.cover is bool)
             && p.get('name', '') is string && p.get('name', '').size() <= 80
             && (p.get('address', null) == null || (p.address is string && p.address.size() <= 160))
             && (p.get('lat', null) == null || (p.lat is number && p.lat >= -90 && p.lat <= 90))
@@ -727,13 +729,14 @@ service cloud.firestore {
 
           function foodOk() {
             let d = request.resource.data;
-            return d.keys().hasOnly(['name', 'address', 'lat', 'lon', 'remark', 'scores', 'photos', 'thumbs', 'stamps',
+            return d.keys().hasOnly(['name', 'address', 'lat', 'lon', 'remark', 'link', 'scores', 'photos', 'thumbs', 'stamps',
                                      'by', 'createdAt', 'updatedBy', 'updatedAt'])
               && d.name is string && d.name.size() <= 80
               && (d.get('address', null) == null || (d.address is string && d.address.size() <= 160))
               && (d.get('lat', null) == null || (d.lat is number && d.lat >= -90 && d.lat <= 90))
               && (d.get('lon', null) == null || (d.lon is number && d.lon >= -180 && d.lon <= 180))
               && (d.get('remark', null) == null || (d.remark is string && d.remark.size() <= 200))
+              && (d.get('link', null) == null || (d.link is string && d.link.size() <= 400 && d.link.matches('^https://[^ ]+$')))
               && d.scores is map && d.scores.size() <= 2
               && (d.scores.get(self(), null) == null || (d.scores[self()] is int && d.scores[self()] >= 1 && d.scores[self()] <= 10))
               && d.photos is list && d.photos.size() <= 4

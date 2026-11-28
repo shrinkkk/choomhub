@@ -105,12 +105,14 @@ open class LocalMeetupLogRepository @Inject constructor(private val clock: Clock
             lat = edit.lat ?: f.lat,
             lon = edit.lon ?: f.lon,
             remark = if (edit.remark != null) MeetupRules.clean(edit.remark, MeetupRules.MAX_REMARK) else f.remark,
+            link = if (edit.link != null) MeetupRules.cleanLink(edit.link) else f.link,
         )
         edit.clear.forEach { field ->
             r = when (field) {
                 "address" -> r.copy(address = null)
                 "remark" -> r.copy(remark = null)
                 "pin" -> r.copy(lat = null, lon = null)
+                "link" -> r.copy(link = null)
                 else -> r
             }
         }

@@ -331,6 +331,34 @@ class OurWorldRoomsTest {
     }
 
     @Test
+    fun aPhotoDraggedSlowlyPastOthersStaysWhereItsDropped() {
+        seed(MeetupLog("m1", LocalDate.of(2026, 11, 2), minutes = 90, photos = listOf(MeetupPhoto("a", null), MeetupPhoto("b", null), MeetupPhoto("c", null)), createdAt = Instant.now()))
+        open("world_cabinet")
+        waitFor("specimen_m1")
+        composeRule.onNodeWithTag("specimen_m1").performClick()
+        waitFor("screen_meetup_view")
+        composeRule.onNodeWithTag("meetup_edit").performClick()
+        waitFor("screen_meetup")
+        composeRule.onNodeWithTag("meetup_photo_2").performScrollTo()
+        val first = composeRule.onNodeWithTag("meetup_photo_0").fetchSemanticsNode().boundsInRoot
+        val third = composeRule.onNodeWithTag("meetup_photo_2").fetchSemanticsNode().boundsInRoot
+        val step = (third.center - first.center) / 16f
+        // The first photo, held and walked over the second to the third in small steps, the
+        // screen laying out between each (as it does under a finger).
+        composeRule.onNodeWithTag("meetup_photo_0").performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(androidx.compose.ui.geometry.Offset(1f, 0f))
+        }
+        repeat(16) {
+            composeRule.onNodeWithTag("meetup_photos").performTouchInput { moveBy(step, delayMillis = 16) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag("meetup_photos").performTouchInput { up() }
+        composeRule.waitUntil(5_000) { local.meetups.value.single().photoIds == listOf("b", "c", "a") }
+    }
+
+    @Test
     fun placesDragIntoANewOrder() {
         seed(
             MeetupLog(
@@ -352,6 +380,68 @@ class OurWorldRoomsTest {
         }
         composeRule.waitUntil(5_000) { local.meetups.value.single().places.map { it.name } == listOf("Khan Market", "India Gate", "Lodhi Garden") }
         assertEquals(28.5931, local.meetups.value.single().places.last().lat!!, 1e-9)
+    }
+
+    @Test
+    fun onlyThePlaceBeingEditedShowsItsMapButtonsAndAStarPicksThePostcardOne() {
+        seed(
+            MeetupLog(
+                "m1", LocalDate.of(2026, 10, 4), minutes = 60, createdAt = Instant.now(),
+                places = listOf(MeetupPlace("Lodhi Garden", 28.5931, 77.2197), MeetupPlace("Khan Market", 28.6003, 77.2270)),
+            ),
+        )
+        open("world_cabinet")
+        waitFor("specimen_m1")
+        composeRule.onNodeWithTag("specimen_m1").performClick()
+        waitFor("screen_meetup_view")
+        composeRule.onNodeWithTag("meetup_edit").performClick()
+        waitFor("screen_meetup")
+        composeRule.onNodeWithTag("meetup_find").assertExists()
+        assertTrue(composeRule.onAllNodesWithTag("meetup_find_1").fetchSemanticsNodes().isEmpty())
+        // Working on the second: its buttons, and the first's go.
+        composeRule.onNodeWithTag("meetup_place_more_1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("meetup_find_1").assertExists()
+        assertTrue(composeRule.onAllNodesWithTag("meetup_find").fetchSemanticsNodes().isEmpty())
+        // The second on the postcard, though it's second on the route.
+        composeRule.onNodeWithTag("meetup_place_cover_1").performClick()
+        composeRule.waitUntil(5_000) { local.meetups.value.single().place == "Khan Market" }
+        assertEquals(listOf("Lodhi Garden", "Khan Market"), local.meetups.value.single().places.map { it.name })
+    }
+
+    @Test
+    // Robolectric never settles with a text field in a pop-up at 411x891 (the song pop-up does
+    // the same); a phone does. So this one runs at the default size.
+    @Config(qualifiers = "xxhdpi")
+    fun aPastedMapsLinkPinsThePlaceAndKeepsTheNameYouGaveIt() {
+        seed(MeetupLog("m1", LocalDate.of(2026, 10, 4), minutes = 60, createdAt = Instant.now()))
+        open("world_cabinet")
+        waitFor("specimen_m1")
+        composeRule.onNodeWithTag("specimen_m1").performClick()
+        waitFor("screen_meetup_view")
+        composeRule.onNodeWithTag("meetup_edit").performClick()
+        waitFor("screen_meetup")
+        composeRule.onNodeWithTag("meetup_place").performTextInput("Vishal Mall")
+        pause()
+        composeRule.onNodeWithTag("meetup_find").performScrollTo().performClick()
+        waitFor("find_panel")
+        val link = "https://www.google.com/maps/place/Vishal+Mega+Mall,+Rajouri+Garden/@28.6426,77.1180,17z/data=!8m2!3d28.6431!4d77.1203"
+        composeRule.onNodeWithTag("find_link").performScrollTo().performTextInput(link)
+        composeRule.onNodeWithTag("find_use_link").performScrollTo().performClick()
+        // The link is read off the main thread; keep the main looper turning while it lands.
+        composeRule.waitUntil(15_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            local.meetups.value.single().places.singleOrNull()?.link == link
+        }
+        val place = local.meetups.value.single().places.single()
+        assertEquals("Vishal Mall", place.name)
+        assertEquals(28.6431, place.lat!!, 1e-9)
+        assertTrue(composeRule.onAllNodesWithTag("find_panel").fetchSemanticsNodes().isEmpty())
+        // On the date page, the place opens that exact link.
+        composeRule.onNodeWithTag("meetup_done").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("screen_meetup_view")
+        composeRule.onNodeWithTag("view_place_0").performClick()
+        composeRule.waitUntil(5_000) { org.robolectric.Shadows.shadowOf(composeRule.activity).peekNextStartedActivity() != null }
+        assertEquals(link, org.robolectric.Shadows.shadowOf(composeRule.activity).nextStartedActivity.dataString)
     }
 
     @Test

@@ -87,7 +87,8 @@ fun atlasPins(logs: List<MeetupLog>): List<Pair<AtlasPin, List<MeetupLog>>> {
     return spots.map { s ->
         val name = s.place.name.ifBlank { null } ?: s.meetups.firstNotNullOfOrNull { m -> m.places.firstOrNull { MeetupRules.samePlace(it, s.place) && it.name.isNotBlank() }?.name }
         val address = s.place.address ?: s.meetups.firstNotNullOfOrNull { m -> m.places.firstOrNull { MeetupRules.samePlace(it, s.place) && it.address != null }?.address }
-        AtlasPin(s.id, s.place.lon!!.toFloat(), s.place.lat!!.toFloat(), s.meetups.size, name, address) to s.meetups.sortedByDescending { it.date }
+        val link = s.place.link ?: s.meetups.firstNotNullOfOrNull { m -> m.places.firstOrNull { MeetupRules.samePlace(it, s.place) && it.link != null }?.link }
+        AtlasPin(s.id, s.place.lon!!.toFloat(), s.place.lat!!.toFloat(), s.meetups.size, name, address, link) to s.meetups.sortedByDescending { it.date }
     }
 }
 
@@ -177,6 +178,7 @@ fun AtlasScreen(contentPadding: PaddingValues, onOpenMeetup: (String) -> Unit, o
                         Modifier.clip(MaterialTheme.shapes.small).border(1.dp, colors.candle.copy(alpha = 0.4f), MaterialTheme.shapes.small)
                             .clickable(role = Role.Button, onClickLabel = "Search for this place on Google") {
                                 scope.launch {
+                                    pin.link?.let { runCatching { uriHandler.openUri(it) }; return@launch }
                                     val address = pin.address ?: viewModel.addressOf(pin.lat.toDouble(), pin.lon.toDouble())
                                     runCatching { uriHandler.openUri(PlaceRules.googleSearch(pin.name.orEmpty(), address, pin.lat.toDouble(), pin.lon.toDouble())) }
                                 }
@@ -185,7 +187,7 @@ fun AtlasScreen(contentPadding: PaddingValues, onOpenMeetup: (String) -> Unit, o
                             .testTag("atlas_search"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("SEARCH ON GOOGLE", style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 9.sp), color = colors.candle)
+                        Text(if (pin.link != null) "OPEN IN MAPS" else "SEARCH ON GOOGLE", style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 9.sp), color = colors.candle)
                         Spacer(Modifier.width(6.dp))
                         Icon(PointIcons.OpenOut, contentDescription = null, tint = colors.candle, modifier = Modifier.size(13.dp))
                     }
