@@ -95,6 +95,7 @@ internal fun FoodEditor(
                 value = name,
                 onValueChange = { name = it.take(MeetupRules.MAX_PLACE); onName(name) },
                 label = "Where we ate",
+                large = false,
                 supportingText = when {
                     food.hasPin -> listOfNotNull("Found ✓", PlaceRules.shortAddress(food.address, food.name)).joinToString(" · ")
                     food.link != null -> "Maps link saved ✓"

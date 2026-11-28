@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.Canvas
 import com.choomhub.app.domain.model.MeetupPhoto
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -713,6 +714,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
         Field("Where") {
             val shown = places.ifEmpty { listOf(MeetupPlace("")) }
             val haptics = LocalHapticFeedback.current
+            val focusManager = LocalFocusManager.current
             shown.forEachIndexed { index, place ->
                 val lifted = draggingPlace == index
                 val target = draggingPlace?.let { dragTarget(it, placeDrag, placeHeights, shown.size) }
@@ -745,6 +747,9 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                         .pointerInput(index, shown.size) {
                             detectDragGestures(
                                 onDragStart = {
+                                    // Out of any box first: a box being typed in would keep its
+                                    // text while the places swap under it.
+                                    focusManager.clearFocus()
                                     draggingPlace = index
                                     placeDrag = 0f
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -762,8 +767,8 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                         }
                         .semantics {
                             customActions = listOfNotNull(
-                                if (index > 0) CustomAccessibilityAction("Move up") { viewModel.movePlace(index, index - 1); true } else null,
-                                if (index < shown.lastIndex) CustomAccessibilityAction("Move down") { viewModel.movePlace(index, index + 1); true } else null,
+                                if (index > 0) CustomAccessibilityAction("Move up") { focusManager.clearFocus(); viewModel.movePlace(index, index - 1); true } else null,
+                                if (index < shown.lastIndex) CustomAccessibilityAction("Move down") { focusManager.clearFocus(); viewModel.movePlace(index, index + 1); true } else null,
                             )
                         },
                     onName = { viewModel.setPlaceName(index, it) },
@@ -962,6 +967,7 @@ private fun PlaceRow(
                 value = text,
                 onValueChange = { text = it.take(MeetupRules.MAX_PLACE); onName(text) },
                 label = if (index == 0) "Place" else "Then",
+                large = false,
                 supportingText = when {
                     place.hasPin -> listOfNotNull("On the map ✓", PlaceRules.shortAddress(place.address, place.name)).joinToString(" · ")
                     place.link != null -> "Maps link saved ✓"
@@ -1046,6 +1052,7 @@ internal fun FindPanel(
             query,
             { query = it.take(120) },
             label = "Look up (add the area if you like)",
+            large = false,
             onDone = { onSearch(query) },
             modifier = Modifier.fillMaxWidth().testTag("find_query"),
         )
@@ -1059,6 +1066,7 @@ internal fun FindPanel(
             link,
             { link = it.take(MeetupRules.MAX_LINK + 200) },
             label = "Paste a Google Maps link",
+            large = false,
             keyboardType = KeyboardType.Uri,
             capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
             onDone = { if (link.isNotBlank()) onLink(link) },
@@ -1100,6 +1108,7 @@ private fun LinesEditor(
                 text,
                 { text = it.take(maxLength); onChange(index, text) },
                 label = placeholder(index),
+                large = false,
                 capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                 modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.testTag(if (index == 0) tag else "${tag}_$index"),
             )

@@ -26,6 +26,8 @@ fun ChoomHubTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Words,
     singleLine: Boolean = true,
+    /** The big single-line text (names, sign-in); false for everyday form rows, like the multi-line boxes. */
+    large: Boolean = true,
 ) {
     val colors = ChoomHubTheme.colors
     OutlinedTextField(
@@ -37,7 +39,7 @@ fun ChoomHubTextField(
         isError = isError,
         singleLine = singleLine,
         // Longer notes read better a size down.
-        textStyle = if (singleLine) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge,
+        textStyle = if (singleLine && large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge,
         shape = MaterialTheme.shapes.small,
         keyboardOptions = KeyboardOptions(
             capitalization = if (keyboardType == KeyboardType.Number) KeyboardCapitalization.None else capitalization,

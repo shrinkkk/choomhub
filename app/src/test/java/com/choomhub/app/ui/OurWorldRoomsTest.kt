@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import com.choomhub.app.feature.world.constellation.starPoints
 import com.choomhub.app.domain.model.MeetupPlace
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.choomhub.app.MainActivity
@@ -372,7 +373,8 @@ class OurWorldRoomsTest {
         waitFor("screen_meetup_view")
         composeRule.onNodeWithTag("meetup_edit").performClick()
         waitFor("screen_meetup")
-        // The first one, dragged by its handle all the way down.
+        // Typing in the first one, then dragging it by its handle all the way down.
+        composeRule.onNodeWithTag("meetup_place").performScrollTo().performClick()
         composeRule.onNodeWithTag("meetup_place_drag_0").performScrollTo().performTouchInput {
             down(center)
             repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 100f)) }
@@ -380,6 +382,10 @@ class OurWorldRoomsTest {
         }
         composeRule.waitUntil(5_000) { local.meetups.value.single().places.map { it.name } == listOf("Khan Market", "India Gate", "Lodhi Garden") }
         assertEquals(28.5931, local.meetups.value.single().places.last().lat!!, 1e-9)
+        // The boxes show the new order straight away: dragging took the cursor out of the box.
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("meetup_place").assertTextContains("Khan Market")
+        composeRule.onNodeWithTag("meetup_place_2").assertTextContains("Lodhi Garden")
     }
 
     @Test
