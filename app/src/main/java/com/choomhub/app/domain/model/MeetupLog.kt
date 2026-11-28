@@ -20,8 +20,11 @@ enum class MeetupActivity(val wire: String, val label: String) {
     }
 }
 
-/** Somewhere you went that day: its name, and its spot on the map if it has one. */
-data class MeetupPlace(val name: String, val lat: Double? = null, val lon: Double? = null) {
+/**
+ * Somewhere you went that day: its name, its spot on the map if it has one, and the address it
+ * was found at (so a Google search lands on that exact one).
+ */
+data class MeetupPlace(val name: String, val lat: Double? = null, val lon: Double? = null, val address: String? = null) {
     val hasPin: Boolean get() = lat != null && lon != null
 
     /** Typed nothing and pinned nothing: not worth keeping. */
@@ -87,6 +90,47 @@ data class MeetupLog(
     override fun hashCode(): Int = id.hashCode()
 }
 
+/**
+ * Somewhere you ate on a date: the outlet, where it is if it was found, what you each gave it out
+ * of ten, one remark you share, and photos of the food. Separate from the "Food" tag.
+ */
+data class FoodStop(
+    val id: String,
+    val name: String,
+    val address: String? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val remark: String? = null,
+    /** Your score out of ten, or null if you haven't scored it. */
+    val myScore: Int? = null,
+    /** Their score out of ten, or null. */
+    val theirScore: Int? = null,
+    val photos: List<MeetupPhoto> = emptyList(),
+    /** Food photos taken with the camera while the date was live: photo id -> "21:43". */
+    val stamps: Map<String, String> = emptyMap(),
+    val createdAt: Instant? = null,
+) {
+    val hasPin: Boolean get() = lat != null && lon != null
+
+    /** Worth showing on the date page: it has a name. */
+    val shown: Boolean get() = name.isNotBlank()
+
+    /** The two scores together: "8.5", "8", or null before either of you scores it. */
+    val average: String? get() = MeetupRules.average(listOfNotNull(myScore, theirScore))
+
+    val photoIds: List<String> get() = photos.map { it.id }
+}
+
+/** A change to an outlet (null fields stay; [clear] lists ones to empty: "address", "remark", "pin"). */
+data class FoodEdit(
+    val name: String? = null,
+    val address: String? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val remark: String? = null,
+    val clear: Set<String> = emptySet(),
+)
+
 /** A change to a meetup's details (null fields stay as they are; [clear] lists the ones to empty). */
 data class MeetupEdit(
     val date: LocalDate? = null,
@@ -111,6 +155,25 @@ object MeetupRules {
     const val MAX_FIRSTS = 6
     const val MAX_EXTRA = 40
     const val MAX_EXTRAS = 5
+    const val MAX_ADDRESS = 160
+    const val MAX_FOODS = 6
+    const val MAX_FOOD_PHOTOS = 4
+    const val MAX_REMARK = 200
+
+    /** Scores out of ten, averaged: "8.5", "8" (no ".0"), or null with none. */
+    fun average(scores: List<Int>): String? {
+        if (scores.isEmpty()) return null
+        val tenths = Math.round(scores.sum() * 10.0 / scores.size).toInt()
+        return if (tenths % 10 == 0) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
+    }
+
+    /** Moves the item at [from] to [to] (both clamped); for dragging places into order. */
+    fun <T> moved(list: List<T>, from: Int, to: Int): List<T> {
+        if (from !in list.indices) return list
+        val j = to.coerceIn(0, list.lastIndex)
+        if (from == j) return list
+        return list.toMutableList().apply { add(j, removeAt(from)) }
+    }
 
     /** Lines worth keeping: tidied, blanks dropped, each at most [max] long, at most [count] of them. */
     fun cleanLines(lines: List<String>, max: Int, count: Int): List<String> = lines.mapNotNull { clean(it, max) }.take(count)
@@ -145,7 +208,7 @@ object MeetupRules {
 
     /** The places worth saving: trimmed, blanks dropped, at most [MAX_PLACES]. */
     fun cleanPlaces(places: List<MeetupPlace>): List<MeetupPlace> = places
-        .map { it.copy(name = clean(it.name, MAX_PLACE).orEmpty()) }
+        .map { it.copy(name = clean(it.name, MAX_PLACE).orEmpty(), address = clean(it.address, MAX_ADDRESS)) }
         .filterNot { it.isBlank }
         .take(MAX_PLACES)
 

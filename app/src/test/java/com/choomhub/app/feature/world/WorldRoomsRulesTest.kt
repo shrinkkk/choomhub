@@ -96,6 +96,14 @@ class WorldRoomsRulesTest {
     }
 
     @Test
+    fun anAtlasPinKeepsTheAddressForItsGoogleSearch() {
+        val old = log("a", 1, place = "Lodhi Garden", lat = 28.5931, lon = 77.2197)
+        val found = MeetupLog("b", LocalDate.of(2026, 11, 9), places = listOf(MeetupPlace("Lodhi Garden", 28.5933, 77.2199, "Lodhi Road, New Delhi 110003")), createdAt = now)
+        val pin = atlasPins(listOf(old, found)).single().first
+        assertEquals("Lodhi Road, New Delhi 110003", pin.address)
+    }
+
+    @Test
     fun theMapProjectsAndUnprojectsTheSamePoint() {
         val size = Size(800f, 1000f)
         val win = MapWindow.Delhi

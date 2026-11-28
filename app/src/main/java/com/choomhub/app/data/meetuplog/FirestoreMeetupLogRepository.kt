@@ -2,6 +2,8 @@ package com.choomhub.app.data.meetuplog
 
 import com.choomhub.app.data.firebase.FirebaseSpaceRepository
 import com.choomhub.app.data.firebase.observe
+import com.choomhub.app.domain.model.FoodEdit
+import com.choomhub.app.domain.model.FoodStop
 import com.choomhub.app.domain.model.MeetupActivity
 import com.choomhub.app.domain.model.MeetupEdit
 import com.choomhub.app.domain.model.MeetupLog
@@ -37,6 +39,9 @@ import javax.inject.Singleton
  *                               did [..], extras [..], firsts [..], photos [ids, in order], thumbs {id: small JPEG}, stamps {id: "21:43"},
  *                               by, createdAt, updatedBy, updatedAt }
  * couples/{id}/meetups/{mid}/photos/{pid}  { data, by, at }  the full picture
+ * couples/{id}/meetups/{mid}/foods/{fid}  { name, address?, lat?, lon?, remark?, scores {uid: 1-10}, photos [ids],
+ *                                          thumbs {id: small JPEG}, stamps {id: "21:43"}, by, createdAt, updatedBy, updatedAt }
+ * couples/{id}/meetups/{mid}/foods/{fid}/photos/{pid}  { data, by, at }
  *
  * The small pictures live on the meetup itself, so the cabinet, the sky and the map never load
  * a full photo until one is opened.
@@ -116,7 +121,7 @@ class FirestoreMeetupLogRepository @Inject constructor(
             edit.date?.let { put("date", it.toString()) }
             edit.minutes?.let { put("minutes", it.coerceIn(0, MeetupRules.MAX_MINUTES)); put("live", false) }
             edit.places?.let { list ->
-                put("places", MeetupRules.cleanPlaces(list).map { p -> buildMap { put("name", p.name); p.lat?.let { put("lat", it) }; p.lon?.let { put("lon", it) } } })
+                put("places", MeetupRules.cleanPlaces(list).map { p -> buildMap { put("name", p.name); p.lat?.let { put("lat", it) }; p.lon?.let { put("lon", it) }; p.address?.let { put("address", it) } } })
                 // The single place older versions kept goes; the list replaces it.
                 put("place", FieldValue.delete()); put("lat", FieldValue.delete()); put("lon", FieldValue.delete())
             }
@@ -165,22 +170,133 @@ class FirestoreMeetupLogRepository @Inject constructor(
         val (coupleId, _) = ids() ?: return
         val doc = meetups(coupleId).document(meetup.id)
         val photos = runCatching { doc.collection(PHOTOS).get().await().documents }.getOrDefault(emptyList())
+        val foods = runCatching { doc.collection(FOODS).get().await().documents }.getOrDefault(emptyList())
+        val foodPhotos = foods.flatMap { f -> runCatching { f.reference.collection(PHOTOS).get().await().documents }.getOrDefault(emptyList()) }
         val batch = db.batch()
         photos.forEach { batch.delete(it.reference) }
+        foodPhotos.forEach { batch.delete(it.reference) }
+        foods.forEach { batch.delete(it.reference) }
         meetup.photoIds.forEach { batch.delete(doc.collection(PHOTOS).document(it)) }
         batch.delete(doc)
+        batch.commit()
+    }
+
+    // --- Where you ate ---
+
+    private fun foods(coupleId: String, meetupId: String) = meetups(coupleId).document(meetupId).collection(FOODS)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeFoods(meetupId: String): Flow<List<FoodStop>> = spaceRepository.observeSpace().flatMapLatest { space ->
+        val coupleId = space.coupleIdOrNull
+        val me = space.memberIdOrNull
+        if (coupleId == null || me == null) return@flatMapLatest flowOf(emptyList())
+        foods(coupleId, meetupId).observe().map { snap ->
+            snap?.documents.orEmpty().map { foodFrom(it, me) }.sortedWith(compareBy(nullsLast()) { it.createdAt })
+        }
+    }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeFoodPhoto(meetupId: String, foodId: String, photoId: String): Flow<ByteArray?> = spaceRepository.observeSpace().flatMapLatest { space ->
+        val coupleId = space.coupleIdOrNull ?: return@flatMapLatest flowOf(null)
+        foods(coupleId, meetupId).document(foodId).collection(PHOTOS).document(photoId).observe().map { it?.getBlob("data")?.toBytes() }
+    }
+
+    override suspend fun addFood(meetupId: String): String? {
+        val (coupleId, me) = ids() ?: return null
+        val ref = foods(coupleId, meetupId).document()
+        ref.set(
+            mapOf(
+                "name" to "",
+                "scores" to emptyMap<String, Any>(),
+                "photos" to emptyList<String>(),
+                "thumbs" to emptyMap<String, Any>(),
+                "by" to me,
+                "createdAt" to FieldValue.serverTimestamp(),
+            ) + touched(me),
+        )
+        return ref.id
+    }
+
+    override suspend fun editFood(meetupId: String, foodId: String, edit: FoodEdit) {
+        val (coupleId, me) = ids() ?: return
+        val changes = buildMap<String, Any?> {
+            edit.name?.let { put("name", MeetupRules.clean(it, MeetupRules.MAX_PLACE).orEmpty()) }
+            edit.address?.let { put("address", MeetupRules.clean(it, MeetupRules.MAX_ADDRESS) ?: FieldValue.delete()) }
+            if (edit.lat != null && edit.lon != null) { put("lat", edit.lat); put("lon", edit.lon) }
+            edit.remark?.let { put("remark", MeetupRules.clean(it, MeetupRules.MAX_REMARK) ?: FieldValue.delete()) }
+            edit.clear.forEach { field ->
+                if (field == "pin") { put("lat", FieldValue.delete()); put("lon", FieldValue.delete()) } else put(field, FieldValue.delete())
+            }
+        }
+        if (changes.isEmpty()) return
+        foods(coupleId, meetupId).document(foodId).update(changes + touched(me))
+    }
+
+    override suspend fun rateFood(meetupId: String, foodId: String, score: Int?) {
+        val (coupleId, me) = ids() ?: return
+        val value: Any = score?.coerceIn(1, 10) ?: FieldValue.delete()
+        foods(coupleId, meetupId).document(foodId).update(mapOf("scores.$me" to value) + touched(me))
+    }
+
+    override suspend fun removeFood(meetupId: String, food: FoodStop) {
+        val (coupleId, _) = ids() ?: return
+        val doc = foods(coupleId, meetupId).document(food.id)
+        val batch = db.batch()
+        food.photoIds.forEach { batch.delete(doc.collection(PHOTOS).document(it)) }
+        batch.delete(doc)
+        batch.commit()
+    }
+
+    override suspend fun addFoodPhoto(meetupId: String, food: FoodStop, photo: PreparedSnap, stamp: String?) {
+        val (coupleId, me) = ids() ?: return
+        if (food.photos.size >= MeetupRules.MAX_FOOD_PHOTOS) return
+        val doc = foods(coupleId, meetupId).document(food.id)
+        val ref = doc.collection(PHOTOS).document()
+        val batch = db.batch()
+        batch.set(ref, mapOf("data" to Blob.fromBytes(photo.full), "by" to me, "at" to FieldValue.serverTimestamp()))
+        val stampField = if (stamp != null) mapOf("stamps.${ref.id}" to stamp) else emptyMap()
+        batch.update(doc, mapOf("photos" to FieldValue.arrayUnion(ref.id), "thumbs.${ref.id}" to Blob.fromBytes(photo.thumb)) + stampField + touched(me))
+        batch.commit()
+    }
+
+    override suspend fun removeFoodPhoto(meetupId: String, food: FoodStop, photoId: String) {
+        val (coupleId, me) = ids() ?: return
+        val doc = foods(coupleId, meetupId).document(food.id)
+        val batch = db.batch()
+        batch.update(doc, mapOf("photos" to FieldValue.arrayRemove(photoId), "thumbs.$photoId" to FieldValue.delete(), "stamps.$photoId" to FieldValue.delete()) + touched(me))
+        batch.delete(doc.collection(PHOTOS).document(photoId))
         batch.commit()
     }
 
     companion object {
         const val COLLECTION = "meetups"
         const val PHOTOS = "photos"
+        const val FOODS = "foods"
+
+        fun foodFrom(doc: DocumentSnapshot, me: String): FoodStop {
+            val photos = (doc.get("photos") as? List<*>).orEmpty().filterIsInstance<String>()
+            val thumbs = (doc.get("thumbs") as? Map<*, *>).orEmpty()
+            val scores = (doc.get("scores") as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? Number)?.toInt()?.let { key to it } } }.toMap()
+            return FoodStop(
+                id = doc.id,
+                name = doc.getString("name").orEmpty(),
+                address = doc.getString("address"),
+                lat = doc.getDouble("lat"),
+                lon = doc.getDouble("lon"),
+                remark = doc.getString("remark"),
+                myScore = scores[me],
+                theirScore = scores.entries.firstOrNull { it.key != me }?.value,
+                photos = photos.map { id -> MeetupPhoto(id, (thumbs[id] as? Blob)?.toBytes()) },
+                stamps = (doc.get("stamps") as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? String)?.let { key to it } } }.toMap(),
+                createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.toInstant(),
+            )
+        }
 
         /** The places list, or (logged before there could be several) the one place. */
         fun placesFrom(doc: DocumentSnapshot): List<MeetupPlace> {
             val list = (doc.get("places") as? List<*>)?.mapNotNull { item ->
                 val map = item as? Map<*, *> ?: return@mapNotNull null
-                MeetupPlace((map["name"] as? String).orEmpty(), (map["lat"] as? Number)?.toDouble(), (map["lon"] as? Number)?.toDouble())
+                MeetupPlace((map["name"] as? String).orEmpty(), (map["lat"] as? Number)?.toDouble(), (map["lon"] as? Number)?.toDouble(), map["address"] as? String)
             }
             if (list != null) return list
             val old = MeetupPlace(doc.getString("place").orEmpty(), doc.getDouble("lat"), doc.getDouble("lon"))

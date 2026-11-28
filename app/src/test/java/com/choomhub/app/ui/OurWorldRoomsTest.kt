@@ -278,7 +278,7 @@ class OurWorldRoomsTest {
         seed(
             MeetupLog(
                 "m1", LocalDate.of(2026, 10, 4), minutes = 340,
-                places = listOf(MeetupPlace("Lodhi Garden", 28.5931, 77.2197), MeetupPlace("Khan Market", 28.6003, 77.2270), MeetupPlace("a chai stall")),
+                places = listOf(MeetupPlace("Lodhi Garden", 28.5931, 77.2197), MeetupPlace("Khan Market", 28.6003, 77.2270, "Middle Lane, Khan Market, New Delhi 110003"), MeetupPlace("a chai stall")),
                 note = "the ducks", firsts = listOf("rowing boat", "sushi"), did = setOf(com.choomhub.app.domain.model.MeetupActivity.Other), extras = listOf("karaoke"), createdAt = Instant.now(),
             ),
         )
@@ -290,9 +290,19 @@ class OurWorldRoomsTest {
         composeRule.onNodeWithTag("specimen_m1").performClick()
         waitFor("screen_meetup_view")
         composeRule.onNodeWithTag("view_together").assertTextEquals("5h 40m together")
-        composeRule.onNodeWithTag("view_route").assertExists()
-        // The sketch says the places in order (for TalkBack, and for this test).
-        composeRule.onNodeWithContentDescription("Route: 1 Lodhi Garden, 2 Khan Market, 3 a chai stall (not on the map)").assertExists()
+        // The stops, in order, at the top.
+        composeRule.onNodeWithTag("view_places").assertExists()
+        composeRule.onNodeWithContentDescription("Places: 1 Lodhi Garden, 2 Khan Market, 3 a chai stall").assertExists()
+        composeRule.onNodeWithText("Middle Lane").assertExists()
+        // No food logged: no food section.
+        assertTrue(composeRule.onAllNodesWithText("WHAT WE ATE").fetchSemanticsNodes().isEmpty())
+        // A stop opens a Google search for exactly that place.
+        composeRule.onNodeWithTag("view_place_1").performClick()
+        composeRule.waitUntil(5_000) { org.robolectric.Shadows.shadowOf(composeRule.activity).peekNextStartedActivity() != null }
+        assertEquals(
+            "https://www.google.com/search?q=Khan+Market%2C+Middle+Lane%2C+Khan+Market%2C+New+Delhi+110003",
+            org.robolectric.Shadows.shadowOf(composeRule.activity).nextStartedActivity.dataString,
+        )
         composeRule.onNodeWithText("rowing boat").assertExists()
         composeRule.onNodeWithText("sushi").assertExists()
         composeRule.onNodeWithText("KARAOKE").assertExists()
@@ -318,6 +328,64 @@ class OurWorldRoomsTest {
         composeRule.waitUntil(5_000) { local.meetups.value.single().places.map { it.name } == listOf("Lodhi Garden", "Khan Market") }
         composeRule.onNodeWithTag("meetup_place_remove_0").performScrollTo().performClick()
         composeRule.waitUntil(5_000) { local.meetups.value.single().places.map { it.name } == listOf("Khan Market") }
+    }
+
+    @Test
+    fun placesDragIntoANewOrder() {
+        seed(
+            MeetupLog(
+                "m1", LocalDate.of(2026, 10, 4), minutes = 60, createdAt = Instant.now(),
+                places = listOf(MeetupPlace("Lodhi Garden", 28.5931, 77.2197), MeetupPlace("Khan Market", 28.6003, 77.2270), MeetupPlace("India Gate", 28.6129, 77.2295)),
+            ),
+        )
+        open("world_cabinet")
+        waitFor("specimen_m1")
+        composeRule.onNodeWithTag("specimen_m1").performClick()
+        waitFor("screen_meetup_view")
+        composeRule.onNodeWithTag("meetup_edit").performClick()
+        waitFor("screen_meetup")
+        // The first one, dragged by its handle all the way down.
+        composeRule.onNodeWithTag("meetup_place_drag_0").performScrollTo().performTouchInput {
+            down(center)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, 100f)) }
+            up()
+        }
+        composeRule.waitUntil(5_000) { local.meetups.value.single().places.map { it.name } == listOf("Khan Market", "India Gate", "Lodhi Garden") }
+        assertEquals(28.5931, local.meetups.value.single().places.last().lat!!, 1e-9)
+    }
+
+    @Test
+    fun whereWeAteTakesScoresARemarkAndShowsTheAverage() {
+        seed(MeetupLog("m1", LocalDate.of(2026, 10, 4), minutes = 60, createdAt = Instant.now()))
+        open("world_cabinet")
+        waitFor("specimen_m1")
+        composeRule.onNodeWithTag("specimen_m1").performClick()
+        waitFor("screen_meetup_view")
+        composeRule.onNodeWithTag("meetup_edit").performClick()
+        waitFor("screen_meetup")
+        composeRule.onNodeWithTag("food_add").performScrollTo().performClick()
+        waitFor("food_editor_0")
+        composeRule.onNodeWithTag("food_name_0").performScrollTo().performTextInput("California Burrito")
+        composeRule.onNode(androidx.compose.ui.test.hasTestTag("score_8") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("food_score_0"))).performScrollTo().performClick()
+        composeRule.onNodeWithTag("food_remark_0").performScrollTo().performTextInput("the bowl was huge")
+        pause()
+        composeRule.waitUntil(5_000) {
+            local.foods.value["m1"].orEmpty().singleOrNull()?.let { it.name == "California Burrito" && it.myScore == 8 && it.remark == "the bowl was huge" } == true
+        }
+        // Tapping your score again takes it back.
+        composeRule.onNode(androidx.compose.ui.test.hasTestTag("score_8") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("food_score_0"))).performClick()
+        composeRule.waitUntil(5_000) { local.foods.value["m1"].orEmpty().single().myScore == null }
+        composeRule.onNode(androidx.compose.ui.test.hasTestTag("score_8") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("food_score_0"))).performClick()
+        composeRule.waitUntil(5_000) { local.foods.value["m1"].orEmpty().single().myScore == 8 }
+        // Wren scores it 9 on her phone.
+        local.foods.value = local.foods.value.mapValues { (_, list) -> list.map { it.copy(theirScore = 9) } }
+        composeRule.onNodeWithTag("food_their_score_0").performScrollTo().assertTextEquals("WREN'S SCORE · 9")
+        composeRule.onNodeWithTag("meetup_done").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("screen_meetup_view")
+        composeRule.onNodeWithText("WHAT WE ATE").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("view_food_average_0", useUnmergedTree = true).assertTextEquals("8.5")
+        composeRule.onNodeWithText("YOU 8 · WREN 9", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("view_food_remark_0").assertTextEquals("the bowl was huge")
     }
 
     @Test

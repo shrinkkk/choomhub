@@ -118,7 +118,7 @@ fun ShelvedRecord(record: ShelfRecord, width: Dp, tilt: Float, modifier: Modifie
                     drawRect(Color.Black.copy(alpha = 0.25f), style = Stroke(1.dp.toPx()))
                 }
             }
-            record.rating?.let { RatingStamp(it, Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp), stampSize = width * 0.42f) }
+            record.rating?.let { RatingStamp(it, Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp), stampSize = width * 0.36f) }
         }
     }
 }

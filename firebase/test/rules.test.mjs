@@ -513,6 +513,49 @@ describe('focus room', () => {
     await assertSucceeds(deleteDoc(ref('alice')));
   });
 
+  test('meetups: places keep the address they were found at', async () => {
+    const ref = (uid) => doc(db(uid), 'couples/c1/meetups/m2');
+    await assertSucceeds(setDoc(ref('alice'), { date: '2026-11-28', live: false, did: [], photos: [], thumbs: {}, by: 'alice', createdAt: serverTimestamp(), updatedBy: 'alice', updatedAt: serverTimestamp() }));
+    const burrito = { name: 'California Burrito', lat: 28.7158, lon: 77.115, address: 'Sector 7, Rohini, Delhi 110085' };
+    await assertSucceeds(updateDoc(ref('bob'), { places: [burrito], updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref('bob'), { places: [{ ...burrito, address: 'x'.repeat(161) }], updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref('bob'), { places: [{ ...burrito, address: 5 }], updatedBy: 'bob', updatedAt: serverTimestamp() }));
+  });
+
+  test('where we ate: outlets either of you edits, but each score is only its owner\'s', async () => {
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/meetups/m3'), { date: '2026-11-28', live: false, did: [], photos: [], thumbs: {}, by: 'alice', createdAt: serverTimestamp(), updatedBy: 'alice', updatedAt: serverTimestamp() }));
+    const food = (uid, id = 'f1') => doc(db(uid), `couples/c1/meetups/m3/foods/${id}`);
+    const base = { name: '', scores: {}, photos: [], thumbs: {}, by: 'alice', createdAt: serverTimestamp(), updatedBy: 'alice', updatedAt: serverTimestamp() };
+    await assertSucceeds(setDoc(food('alice'), base));
+    await assertFails(setDoc(food('alice', 'f2'), { ...base, scores: { bob: 9 } }));
+    await assertFails(setDoc(food('alice', 'f3'), { ...base, by: 'bob' }));
+    await assertFails(setDoc(food('mallory', 'f4'), { ...base, by: 'mallory', updatedBy: 'mallory' }));
+    // Found on the map; Bob writes the shared remark.
+    await assertSucceeds(updateDoc(food('alice'), { name: 'California Burrito', address: 'Sector 7, Rohini', lat: 28.7158, lon: 77.115, updatedBy: 'alice', updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(food('bob'), { remark: 'the bowl was huge', updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(food('bob'), { remark: 'r'.repeat(201), updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(food('bob'), { name: 'n'.repeat(81), updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    // Each scores it, out of ten, and only their own.
+    await assertSucceeds(updateDoc(food('alice'), { 'scores.alice': 8, updatedBy: 'alice', updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(food('bob'), { 'scores.bob': 9, updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(food('bob'), { 'scores.alice': 2, updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(food('bob'), { 'scores.bob': 11, updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(food('bob'), { 'scores.bob': 0, updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(food('bob'), { 'scores.bob': deleteField(), updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(food('bob'), { secret: 1, updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    // Food photos: up to four, full picture in its own doc.
+    const fb = db('bob');
+    const add = writeBatch(fb);
+    add.set(doc(fb, 'couples/c1/meetups/m3/foods/f1/photos/p1'), { data: Bytes.fromUint8Array(new Uint8Array(150000)), by: 'bob', at: serverTimestamp() });
+    add.update(doc(fb, 'couples/c1/meetups/m3/foods/f1'), { photos: ['p1'], 'thumbs.p1': Bytes.fromUint8Array(new Uint8Array(20000)), 'stamps.p1': '21:43', updatedBy: 'bob', updatedAt: serverTimestamp() });
+    await assertSucceeds(add.commit());
+    await assertFails(updateDoc(food('bob'), { photos: ['a', 'b', 'c', 'd', 'e'], updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    await assertFails(getDoc(doc(db('mallory'), 'couples/c1/meetups/m3/foods/f1/photos/p1')));
+    await assertFails(getDoc(food('mallory')));
+    await assertSucceeds(deleteDoc(doc(db('alice'), 'couples/c1/meetups/m3/foods/f1/photos/p1')));
+    await assertSucceeds(deleteDoc(food('alice')));
+  });
+
   test('records: each song you send goes on the shelf; only the other one rates it', async () => {
     const rec = { trackId: '4uLU6hMCjMI75M1A2tKUQC', title: 'Song', by: 'alice', sentAt: serverTimestamp() };
     await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/records/r1'), rec));

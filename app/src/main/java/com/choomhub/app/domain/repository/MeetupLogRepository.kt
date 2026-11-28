@@ -1,5 +1,7 @@
 package com.choomhub.app.domain.repository
 
+import com.choomhub.app.domain.model.FoodEdit
+import com.choomhub.app.domain.model.FoodStop
 import com.choomhub.app.domain.model.MeetupEdit
 import com.choomhub.app.domain.model.MeetupLog
 import com.choomhub.app.domain.model.PreparedSnap
@@ -36,4 +38,26 @@ interface MeetupLogRepository {
     suspend fun reorder(meetup: MeetupLog, order: List<String>)
 
     suspend fun delete(meetup: MeetupLog)
+
+    // --- Where you ate: outlets, each with your scores, a shared remark and food photos ---
+
+    /** In the order they were added. */
+    fun observeFoods(meetupId: String): Flow<List<FoodStop>>
+
+    /** The full picture of a food photo, as JPEG bytes. */
+    fun observeFoodPhoto(meetupId: String, foodId: String, photoId: String): Flow<ByteArray?>
+
+    /** A new, empty outlet (named later). Returns its id. */
+    suspend fun addFood(meetupId: String): String?
+
+    suspend fun editFood(meetupId: String, foodId: String, edit: FoodEdit)
+
+    /** Your own score out of ten (only yours: theirs is theirs to give); null takes yours back. */
+    suspend fun rateFood(meetupId: String, foodId: String, score: Int?)
+
+    suspend fun removeFood(meetupId: String, food: FoodStop)
+
+    suspend fun addFoodPhoto(meetupId: String, food: FoodStop, photo: PreparedSnap, stamp: String? = null)
+
+    suspend fun removeFoodPhoto(meetupId: String, food: FoodStop, photoId: String)
 }

@@ -169,6 +169,14 @@ object PointIcons {
     val Plus: ImageVector by lazy { lineIcon("Plus", width = 3f) { moveTo(12f, 4.5f); lineTo(12f, 19.5f); moveTo(4.5f, 12f); lineTo(19.5f, 12f) } }
     val Minus: ImageVector by lazy { lineIcon("Minus", width = 3f) { moveTo(4.5f, 12f); lineTo(19.5f, 12f) } }
     val Close: ImageVector by lazy { lineIcon("Close", width = 3f) { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) } }
+    /** A box with an arrow leaving it, up and to the right: opens somewhere outside the app. */
+    val OpenOut: ImageVector by lazy {
+        lineIcon("OpenOut", width = 2f) {
+            moveTo(13f, 5f); lineTo(19f, 5f); lineTo(19f, 11f)
+            moveTo(19f, 5f); lineTo(11f, 13f)
+            moveTo(16f, 14f); lineTo(16f, 19f); lineTo(5f, 19f); lineTo(5f, 8f); lineTo(10f, 8f)
+        }
+    }
 }
 
 private fun lineIcon(name: String, width: Float = 1.8f, block: PathBuilder.() -> Unit): ImageVector =

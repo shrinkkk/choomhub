@@ -1,5 +1,11 @@
 package com.choomhub.app.feature.world.atlas
 
+import androidx.compose.foundation.layout.width
+import com.choomhub.app.core.designsystem.icon.PointIcons
+import com.choomhub.app.data.place.PlaceRules
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,7 +86,8 @@ fun atlasPins(logs: List<MeetupLog>): List<Pair<AtlasPin, List<MeetupLog>>> {
     }
     return spots.map { s ->
         val name = s.place.name.ifBlank { null } ?: s.meetups.firstNotNullOfOrNull { m -> m.places.firstOrNull { MeetupRules.samePlace(it, s.place) && it.name.isNotBlank() }?.name }
-        AtlasPin(s.id, s.place.lon!!.toFloat(), s.place.lat!!.toFloat(), s.meetups.size, name) to s.meetups.sortedByDescending { it.date }
+        val address = s.place.address ?: s.meetups.firstNotNullOfOrNull { m -> m.places.firstOrNull { MeetupRules.samePlace(it, s.place) && it.address != null }?.address }
+        AtlasPin(s.id, s.place.lon!!.toFloat(), s.place.lat!!.toFloat(), s.meetups.size, name, address) to s.meetups.sortedByDescending { it.date }
     }
 }
 
@@ -103,6 +110,8 @@ fun AtlasScreen(contentPadding: PaddingValues, onOpenMeetup: (String) -> Unit, o
     var window by remember { mutableStateOf(MapWindow.Delhi) }
     var canvas by remember { mutableStateOf(Size.Zero) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().background(Color(0xFF16121C)).testTag("screen_atlas")) {
         DelhiAtlas(
             groups.map { it.first },
@@ -162,7 +171,25 @@ fun AtlasScreen(contentPadding: PaddingValues, onOpenMeetup: (String) -> Unit, o
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("TAP A DATE TO OPEN IT  ›", style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 9.sp), color = colors.lavender)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("TAP A DATE TO OPEN IT  ›", style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 9.sp), color = colors.lavender, modifier = Modifier.weight(1f))
+                    Row(
+                        Modifier.clip(MaterialTheme.shapes.small).border(1.dp, colors.candle.copy(alpha = 0.4f), MaterialTheme.shapes.small)
+                            .clickable(role = Role.Button, onClickLabel = "Search for this place on Google") {
+                                scope.launch {
+                                    val address = pin.address ?: viewModel.addressOf(pin.lat.toDouble(), pin.lon.toDouble())
+                                    runCatching { uriHandler.openUri(PlaceRules.googleSearch(pin.name.orEmpty(), address, pin.lat.toDouble(), pin.lon.toDouble())) }
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .testTag("atlas_search"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("SEARCH ON GOOGLE", style = ChoomHubTextStyles.Eyebrow.copy(fontSize = 9.sp), color = colors.candle)
+                        Spacer(Modifier.width(6.dp))
+                        Icon(PointIcons.OpenOut, contentDescription = null, tint = colors.candle, modifier = Modifier.size(13.dp))
+                    }
+                }
             }
         }
     }

@@ -1,5 +1,11 @@
 package com.choomhub.app.feature.world.cabinet
 
+import com.choomhub.app.data.place.PlaceRules
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Size
@@ -463,9 +469,10 @@ internal fun monthGrid(month: java.time.YearMonth, firstDay: java.time.DayOfWeek
 internal fun PlaceChoicesPanel(c: MeetupViewModel.PlaceChoices, onChoose: (FoundPlace?) -> Unit, onPinMyself: () -> Unit) {
     val colors = ChoomHubTheme.colors
     InkPanel({ onChoose(null) }, Modifier.testTag("place_choices")) {
-        Text(if (c.options.size == 1) "Is this the one?" else "Which ${c.typed}?", style = MaterialTheme.typography.headlineSmall, color = colors.textMain, textAlign = TextAlign.Center)
-        Text(if (c.options.size == 1) "check the area" else "there's more than one in Delhi", style = ChoomHubTextStyles.Handwritten, color = colors.pink)
+        Text(if (c.options.size == 1) "Is this the one?" else "Which one?", style = MaterialTheme.typography.headlineSmall, color = colors.textMain, textAlign = TextAlign.Center)
+        Text(if (c.options.size == 1) "check the area" else "${c.options.size} found for \u201c${c.typed}\u201d", style = ChoomHubTextStyles.Handwritten, color = colors.pink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
+        Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
         c.options.forEachIndexed { i, option ->
             Column(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp)
@@ -487,21 +494,30 @@ internal fun PlaceChoicesPanel(c: MeetupViewModel.PlaceChoices, onChoose: (Found
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(option.name ?: c.typed, style = MaterialTheme.typography.titleSmall, color = colors.textMain)
+                        PlaceRules.shortAddress(option.address, option.name)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.bone) }
                         Text(option.address ?: "%.4f, %.4f".format(Locale.ENGLISH, option.lat, option.lon), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
+        }
         Text(
-            "Not here? Add the area to the name (\"${c.typed}, Shalimar Bagh\") and find it again, or pin it yourself.",
+            "Not here? Add the area (\"${c.typed} Shalimar Bagh\") and find it again; the name stays as the place's own. Or pin it yourself.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.textFaint,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp),
         )
-        TextButton({ onPinMyself() }, Modifier.fillMaxWidth().testTag("place_choice_pin")) {
-            OneLineText(if (c.options.size == 1) "NOT THIS ONE · PIN IT MYSELF" else "NONE OF THESE · PIN IT MYSELF", style = MaterialTheme.typography.labelLarge, color = colors.lavender)
+        if (c.foodId == null) {
+            TextButton({ onPinMyself() }, Modifier.fillMaxWidth().testTag("place_choice_pin")) {
+                OneLineText(if (c.options.size == 1) "NOT THIS ONE · PIN IT MYSELF" else "NONE OF THESE · PIN IT MYSELF", style = MaterialTheme.typography.labelLarge, color = colors.lavender)
+            }
+        } else {
+            TextButton({ onChoose(null) }, Modifier.fillMaxWidth().testTag("place_choice_none")) {
+                OneLineText("NONE OF THESE · KEEP THE NAME", style = MaterialTheme.typography.labelLarge, color = colors.lavender)
+            }
         }
+        Text("Places from OpenStreetMap (© contributors) and your phone's maps", style = MaterialTheme.typography.labelSmall, color = colors.textFaint, textAlign = TextAlign.Center)
     }
 }
 
@@ -537,6 +553,25 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
     }
     val places by viewModel.places.collectAsStateWithLifecycle()
     val choices by viewModel.choices.collectAsStateWithLifecycle()
+    val foods by viewModel.foods.collectAsStateWithLifecycle()
+    val names by viewModel.names.collectAsStateWithLifecycle()
+    var draggingPlace by remember { mutableStateOf<Int?>(null) }
+    var placeDrag by remember { mutableFloatStateOf(0f) }
+    val placeHeights = remember { mutableStateMapOf<Int, Int>() }
+    var removingFoodPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    var removingFood by rememberSaveable { mutableStateOf<String?>(null) }
+    var photoForFood by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingFoodCapture by rememberSaveable { mutableStateOf<String?>(null) }
+    val takeFoodPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = pendingFoodCapture?.let(Uri::parse)
+        val food = photoForFood
+        pendingFoodCapture = null
+        if (saved && uri != null && food != null) viewModel.addFoodPhotos(food, listOf(uri), fromCamera = true)
+    }
+    val pickFood = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MeetupRules.MAX_FOOD_PHOTOS)) { uris ->
+        val food = photoForFood
+        if (uris.isNotEmpty() && food != null) viewModel.addFoodPhotos(food, uris)
+    }
     var locatingFor by rememberSaveable { mutableStateOf(0) }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.any { it }) viewModel.useHere(locatingFor)
@@ -570,6 +605,44 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                 onDismissRequest = { removing = null },
                 modifier = Modifier.testTag("photo_remove_confirm"),
             ) { MeetupPolaroid(photo.thumb, 96.dp, -3f, stamp = meetup.stamps[pid]) }
+        }
+    }
+    removingFoodPhoto?.let { key ->
+        val (fid, pid) = key.split("/").let { it.first() to it.last() }
+        val food = foods.firstOrNull { it.id == fid }
+        val photo = food?.photos?.firstOrNull { it.id == pid }
+        if (photo == null) {
+            removingFoodPhoto = null
+        } else {
+            InkDialog(
+                title = "Take this photo out?",
+                whisper = "it's gone for both of you",
+                message = "The rest stay as they are.",
+                confirm = "Keep it",
+                onConfirm = { removingFoodPhoto = null },
+                dismissive = "Take it out",
+                onDismissive = { viewModel.removeFoodPhoto(fid, pid); removingFoodPhoto = null },
+                onDismissRequest = { removingFoodPhoto = null },
+                modifier = Modifier.testTag("food_photo_remove_confirm"),
+            ) { MeetupPolaroid(photo.thumb, 80.dp, -3f, stamp = food.stamps[pid]) }
+        }
+    }
+    removingFood?.let { fid ->
+        val food = foods.firstOrNull { it.id == fid }
+        if (food == null) {
+            removingFood = null
+        } else {
+            InkDialog(
+                title = "Take ${food.name.ifBlank { "this place" }} out?",
+                whisper = "scores, remark and photos go too",
+                message = "For both of you.",
+                confirm = "Keep it",
+                onConfirm = { removingFood = null },
+                dismissive = "Take it out",
+                onDismissive = { viewModel.removeFood(fid); removingFood = null },
+                onDismissRequest = { removingFood = null },
+                modifier = Modifier.testTag("food_remove_confirm"),
+            ) { GothicMotifArt(GothicMotif.Moth, Modifier.size(64.dp)) }
         }
     }
     if (confirmDelete) {
@@ -623,11 +696,55 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
         }
         Field("Where") {
             val shown = places.ifEmpty { listOf(MeetupPlace("")) }
+            val haptics = LocalHapticFeedback.current
             shown.forEachIndexed { index, place ->
+                val lifted = draggingPlace == index
+                val target = draggingPlace?.let { dragTarget(it, placeDrag, placeHeights, shown.size) }
+                val from = draggingPlace
+                // The others slide aside to show where it'll land.
+                val shift = when {
+                    from == null || target == null || lifted -> 0
+                    index in (from + 1)..target -> -(placeHeights[from] ?: 0)
+                    index in target until from -> placeHeights[from] ?: 0
+                    else -> 0
+                }
+                Box(
+                    Modifier.onSizeChanged { placeHeights[index] = it.height }
+                        .zIndex(if (lifted) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (lifted) placeDrag else shift.toFloat()
+                            if (lifted) { scaleX = 1.02f; scaleY = 1.02f }
+                        }
+                        .background(if (lifted) colors.surfaceElevated else Color.Transparent, MaterialTheme.shapes.medium),
+                ) {
                 PlaceRow(
                     index = index,
                     place = place,
                     count = shown.size,
+                    handle = Modifier
+                        .pointerInput(index, shown.size) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    draggingPlace = index
+                                    placeDrag = 0f
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { change, amount -> change.consume(); placeDrag += amount.y },
+                                onDragEnd = {
+                                    val to = dragTarget(index, placeDrag, placeHeights, shown.size)
+                                    draggingPlace = null
+                                    placeDrag = 0f
+                                    viewModel.movePlace(index, to)
+                                },
+                                onDragCancel = { draggingPlace = null; placeDrag = 0f },
+                            )
+                        }
+                        .semantics {
+                            customActions = listOfNotNull(
+                                if (index > 0) CustomAccessibilityAction("Move up") { viewModel.movePlace(index, index - 1); true } else null,
+                                if (index < shown.lastIndex) CustomAccessibilityAction("Move down") { viewModel.movePlace(index, index + 1); true } else null,
+                            )
+                        },
                     onName = { viewModel.setPlaceName(index, it) },
                     onFind = { viewModel.findPlace(index) },
                     onHere = {
@@ -639,10 +756,12 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                     onPin = { pinning = index },
                     onRemove = { viewModel.removePlace(index) },
                 )
+                }
             }
+            if (shown.size > 1) Text("Drag ⠿ to change the order.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint)
             if (shown.size < MeetupRules.MAX_PLACES && shown.last().name.isNotBlank()) {
                 SmallAction("+ ANOTHER PLACE", "meetup_add_place") { viewModel.addPlace() }
-                Text("Went somewhere after? Add it in order; the atlas draws your route.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint, modifier = Modifier.padding(top = 4.dp))
+                Text("Went somewhere after? Add it in order; the date page lists them as your route.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint, modifier = Modifier.padding(top = 4.dp))
             }
         }
         Field("Photos · ${meetup.photos.size} of ${MeetupRules.MAX_PHOTOS}") {
@@ -695,6 +814,40 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
                     onAdd = viewModel::addExtra,
                 )
             }
+        }
+        Field("Where we ate") {
+            foods.forEachIndexed { i, food ->
+                FoodEditor(
+                    index = i,
+                    food = food,
+                    partner = names.partnerName ?: "Them",
+                    onName = { viewModel.setFoodName(food.id, it) },
+                    onFind = { viewModel.findFood(food.id, it) },
+                    onRate = { viewModel.rate(food.id, it) },
+                    onRemark = { viewModel.setRemark(food.id, it) },
+                    onTake = {
+                        val uri = CaptureFiles.newCaptureUri(context)
+                        photoForFood = food.id
+                        pendingFoodCapture = uri.toString()
+                        takeFoodPhoto.launch(uri)
+                    },
+                    onUpload = {
+                        photoForFood = food.id
+                        pickFood.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onRemovePhoto = { removingFoodPhoto = "${food.id}/$it" },
+                    onRemove = { removingFood = food.id },
+                )
+            }
+            if (foods.size < MeetupRules.MAX_FOODS) {
+                SmallAction(if (foods.isEmpty()) "+ ADD WHERE WE ATE" else "+ ANOTHER PLACE WE ATE", "food_add") { viewModel.addFood() }
+            }
+            Text(
+                "Rate it out of ten, each of you; the date page shows the average. Separate from the Food tag.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textFaint,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
         Field("Firsts") {
             LinesEditor(
@@ -753,13 +906,16 @@ private fun ValueBox(text: String, action: String, modifier: Modifier = Modifier
 /** One place of the day: its name, whether it's on the map, and ways to put it there. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlaceRow(index: Int, place: MeetupPlace, count: Int, onName: (String) -> Unit, onFind: () -> Unit, onHere: () -> Unit, onPin: () -> Unit, onRemove: () -> Unit) {
+private fun PlaceRow(index: Int, place: MeetupPlace, count: Int, handle: Modifier, onName: (String) -> Unit, onFind: () -> Unit, onHere: () -> Unit, onPin: () -> Unit, onRemove: () -> Unit) {
     val colors = ChoomHubTheme.colors
     var text by rememberSaveable(index) { mutableStateOf(place.name) }
     LaunchedEffect(place.name) { if (place.name != text) text = place.name }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("meetup_place_row_$index")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (count > 1) {
+                Box(handle.size(width = 24.dp, height = 44.dp).testTag("meetup_place_drag_$index"), contentAlignment = Alignment.Center) {
+                    Text("⠿", fontSize = 20.sp, color = colors.textFaint)
+                }
                 Box(Modifier.size(26.dp).clip(CircleShape).background(CabinetInk.Wine.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
                     Text("${index + 1}", style = ChoomHubTextStyles.Eyebrow, color = colors.bone)
                 }
@@ -769,7 +925,7 @@ private fun PlaceRow(index: Int, place: MeetupPlace, count: Int, onName: (String
                 value = text,
                 onValueChange = { text = it.take(MeetupRules.MAX_PLACE); onName(text) },
                 label = if (index == 0) "Place" else "Then",
-                supportingText = if (place.hasPin) "On the map ✓" else "Not on the map yet",
+                supportingText = if (place.hasPin) listOfNotNull("On the map ✓", PlaceRules.shortAddress(place.address, place.name)).joinToString(" · ") else "Not on the map yet",
                 onDone = onFind,
                 modifier = Modifier.weight(1f).testTag(if (index == 0) "meetup_place" else "meetup_place_$index"),
             )
@@ -780,7 +936,7 @@ private fun PlaceRow(index: Int, place: MeetupPlace, count: Int, onName: (String
                 ) { Icon(PointIcons.Close, contentDescription = "Remove this place", tint = colors.textFaint, modifier = Modifier.size(16.dp)) }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp, start = if (count > 1) 34.dp else 0.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp, start = if (count > 1) 58.dp else 0.dp)) {
             SmallAction("FIND ON THE MAP", if (index == 0) "meetup_find" else "meetup_find_$index", onFind)
             SmallAction("USE WHERE WE ARE", if (index == 0) "meetup_here" else "meetup_here_$index", onHere)
             SmallAction("PIN IT MYSELF", if (index == 0) "meetup_pin" else "meetup_pin_$index", onPin)
@@ -957,8 +1113,26 @@ private fun MinutesField(minutes: Int?, onChange: (Int?) -> Unit) {
     )
 }
 
+/** Where a row dragged from [from] by [dy] pixels lands, given each row's height. */
+internal fun dragTarget(from: Int, dy: Float, heights: Map<Int, Int>, count: Int): Int {
+    var to = from
+    var left = dy
+    if (dy > 0) {
+        while (to < count - 1) {
+            val next = (heights[to + 1] ?: break).toFloat()
+            if (left > next / 2f) { left -= next; to++ } else break
+        }
+    } else {
+        while (to > 0) {
+            val prev = (heights[to - 1] ?: break).toFloat()
+            if (-left > prev / 2f) { left += prev; to-- } else break
+        }
+    }
+    return to
+}
+
 @Composable
-private fun SmallAction(text: String, tag: String, onClick: () -> Unit) {
+internal fun SmallAction(text: String, tag: String, onClick: () -> Unit) {
     val colors = ChoomHubTheme.colors
     Text(
         text,
@@ -970,7 +1144,7 @@ private fun SmallAction(text: String, tag: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AddTile(icon: String, label: String, tag: String, onClick: () -> Unit) {
+internal fun AddTile(icon: String, label: String, tag: String, onClick: () -> Unit) {
     val colors = ChoomHubTheme.colors
     Column(
         Modifier.size(74.dp, 86.dp).clip(MaterialTheme.shapes.small).border(1.dp, colors.lavender.copy(alpha = 0.4f), MaterialTheme.shapes.small)

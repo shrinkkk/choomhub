@@ -1,7 +1,9 @@
 package com.choomhub.app.testing
 
 import com.choomhub.app.core.common.SecondTicker
+import androidx.test.core.app.ApplicationProvider
 import com.choomhub.app.data.meetuplog.LocalMeetupLogRepository
+import com.choomhub.app.data.place.PlaceFinder
 import com.choomhub.app.data.song.LocalSongRepository
 import com.choomhub.app.domain.model.CoupleNames
 import com.choomhub.app.domain.repository.ProfileRepository
@@ -22,4 +24,4 @@ fun worldViewModel(
     songs: LocalSongRepository = LocalSongRepository(),
     profile: ProfileRepository = FakeProfileRepository(CoupleNames(partnerName = "Wren", myName = null)),
     clock: Clock = Clock.systemUTC(),
-): WorldViewModel = WorldViewModel(meetups, songs, profile, StillTicker, FakeNotifier(), clock)
+): WorldViewModel = WorldViewModel(meetups, PlaceFinder(ApplicationProvider.getApplicationContext()), songs, profile, StillTicker, FakeNotifier(), clock)

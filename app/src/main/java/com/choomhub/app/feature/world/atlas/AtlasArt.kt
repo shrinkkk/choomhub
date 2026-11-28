@@ -45,7 +45,7 @@ data class MapWindow(val west: Float, val east: Float, val south: Float, val nor
 }
 
 /** A meetup pinned on the map. */
-data class AtlasPin(val id: String, val lon: Float, val lat: Float, val count: Int = 1, val name: String? = null)
+data class AtlasPin(val id: String, val lon: Float, val lat: Float, val count: Int = 1, val name: String? = null, val address: String? = null)
 
 private val Paper = Color(0xFF16121C)
 private val PaperLit = Color(0xFF1F1926)
@@ -134,6 +134,9 @@ fun DelhiAtlas(pins: List<AtlasPin>, modifier: Modifier = Modifier, selected: St
             val y = DelhiMap.YAMUNA
             riverLabel(measurer, project(win, y[18], y[19]))
             DelhiMap.LANDMARKS.forEach { (name, lon, lat) -> landmark(measurer, name, project(win, lon, lat), labelled = zoomed) }
+            // Smaller spots: named only right up close.
+            val close = (win.east - win.west) < (DelhiMap.EAST - DelhiMap.WEST) * 0.3f
+            DelhiMap.MINOR_LANDMARKS.forEach { (name, lon, lat) -> landmark(measurer, name, project(win, lon, lat), labelled = close) }
             compass(Offset(size.width * 0.88f, size.height * 0.12f), size.minDimension * 0.07f)
             scaleBar(measurer, win)
             drawText(
@@ -205,7 +208,7 @@ private fun DrawScope.landmark(measurer: TextMeasurer, name: String, at: Offset,
         "Lotus Temple" -> for (i in -2..2) {
             rotate(i * 22f, at) { drawOval(ink, at + Offset(-1.6f * k, -8f * k), Size(3.2f * k, 8f * k)) }
         }
-        "Humayun's Tomb", "Jama Masjid" -> {
+        "Humayun's Tomb", "Jama Masjid", "Safdarjung Tomb", "Sheesh Mahal" -> {
             drawRect(ink, at + Offset(-6f * k, -4f * k), Size(12f * k, 4f * k))
             drawArc(ink, 180f, 180f, true, at + Offset(-3.5f * k, -8f * k), Size(7f * k, 8f * k))
             if (name == "Jama Masjid") {
@@ -213,7 +216,19 @@ private fun DrawScope.landmark(measurer: TextMeasurer, name: String, at: Offset,
                 drawLine(ink, at + Offset(7f * k, 0f), at + Offset(7f * k, -10f * k), 1.4f * k)
             }
         }
-        "Red Fort" -> {
+        "Rashtrapati Bhavan" -> {
+            drawRect(ink, at + Offset(-8f * k, -3.5f * k), Size(16f * k, 3.5f * k))
+            for (i in -3..3) drawRect(ink, at + Offset(i * 2.2f * k - 0.5f * k, -6.5f * k), Size(1f * k, 3f * k))
+            drawArc(ink, 180f, 180f, true, at + Offset(-3f * k, -10f * k), Size(6f * k, 7f * k))
+        }
+        "MKT", "Kamla Nagar", "NSP", "Sarojini Nagar", "Dilli Haat", "Select Citywalk" -> {
+            // A little market stall: an awning over a counter.
+            drawPath(Path().apply { moveTo(at.x - 5f * k, at.y - 6f * k); lineTo(at.x + 5f * k, at.y - 6f * k); lineTo(at.x + 6f * k, at.y - 3.5f * k); lineTo(at.x - 6f * k, at.y - 3.5f * k); close() }, ink)
+            drawLine(ink, at + Offset(-4.5f * k, -3.5f * k), at + Offset(-4.5f * k, 0f), 1f * k)
+            drawLine(ink, at + Offset(4.5f * k, -3.5f * k), at + Offset(4.5f * k, 0f), 1f * k)
+            drawLine(ink, at + Offset(-5.5f * k, 0f), at + Offset(5.5f * k, 0f), 1.2f * k)
+        }
+        "Red Fort", "Purana Qila" -> {
             drawRect(ink, at + Offset(-7f * k, -5f * k), Size(14f * k, 5f * k))
             for (i in -3..3) drawRect(ink, at + Offset(i * 2f * k - 0.7f * k, -6.5f * k), Size(1.4f * k, 1.5f * k))
         }

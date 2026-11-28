@@ -28,6 +28,8 @@ rules_version = '2';
 //   couples/{coupleId}/records/{id}    -> { trackId, kind?, title, artist?, cover?, by, sentAt, rating?, ratedAt? }  the record shelf (trackId is the album's or playlist's id for those)
 //   couples/{coupleId}/meetups/{id}    -> { date, minutes?, live, startedAt?, place?, lat?, lon?, note?, did, first?, photos, thumbs, by, createdAt, updatedBy, updatedAt }
 //   couples/{coupleId}/meetups/{id}/photos/{pid} -> { data, by, at }
+//   couples/{coupleId}/meetups/{id}/foods/{fid}  -> { name, address?, lat?, lon?, remark?, scores {uid: 1-10}, photos, thumbs, stamps?, by, createdAt, updatedBy, updatedAt }
+//   couples/{coupleId}/meetups/{id}/foods/{fid}/photos/{pid} -> { data, by, at }
 //   couples/{coupleId}/shared/jam      -> { url, by, at }  a music jam link left in the record player
 //   couples/{coupleId}/shared/cat      -> { activity, since, by }  where the cat went when last tapped
 //   couples/{coupleId}/pet/cat         -> the Pet House cat (needs, coins {uid}, bond {uid}, things, gifts...)
@@ -676,8 +678,9 @@ service cloud.firestore {
         // Where you went that day, in order: up to six, each a name (can be empty when it's
         // only a pin) and maybe a spot. Rules can't loop, so each slot is checked.
         function placeOk(p) {
-          return p is map && p.keys().hasOnly(['name', 'lat', 'lon'])
+          return p is map && p.keys().hasOnly(['name', 'lat', 'lon', 'address'])
             && p.get('name', '') is string && p.get('name', '').size() <= 80
+            && (p.get('address', null) == null || (p.address is string && p.address.size() <= 160))
             && (p.get('lat', null) == null || (p.lat is number && p.lat >= -90 && p.lat <= 90))
             && (p.get('lon', null) == null || (p.lon is number && p.lon >= -180 && p.lon <= 180));
         }
@@ -707,6 +710,47 @@ service cloud.firestore {
             && request.resource.data.by == self()
             && request.resource.data.at == request.time;
           allow delete: if isMember(coupleId);
+        }
+
+        // Where you ate: an outlet each. Either of you can change anything but the other's score.
+        match /foods/{fid} {
+          allow read: if isMember(coupleId);
+          allow create: if isMember(coupleId) && foodOk()
+            && request.resource.data.by == self()
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.scores.keys().hasOnly([self()]);
+          allow update: if isMember(coupleId) && foodOk()
+            && request.resource.data.by == resource.data.by
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.scores.diff(resource.data.scores).affectedKeys().hasOnly([self()]);
+          allow delete: if isMember(coupleId);
+
+          function foodOk() {
+            let d = request.resource.data;
+            return d.keys().hasOnly(['name', 'address', 'lat', 'lon', 'remark', 'scores', 'photos', 'thumbs', 'stamps',
+                                     'by', 'createdAt', 'updatedBy', 'updatedAt'])
+              && d.name is string && d.name.size() <= 80
+              && (d.get('address', null) == null || (d.address is string && d.address.size() <= 160))
+              && (d.get('lat', null) == null || (d.lat is number && d.lat >= -90 && d.lat <= 90))
+              && (d.get('lon', null) == null || (d.lon is number && d.lon >= -180 && d.lon <= 180))
+              && (d.get('remark', null) == null || (d.remark is string && d.remark.size() <= 200))
+              && d.scores is map && d.scores.size() <= 2
+              && (d.scores.get(self(), null) == null || (d.scores[self()] is int && d.scores[self()] >= 1 && d.scores[self()] <= 10))
+              && d.photos is list && d.photos.size() <= 4
+              && d.thumbs is map && d.thumbs.size() <= 4
+              && (d.get('stamps', null) == null || (d.stamps is map && d.stamps.size() <= 4))
+              && d.updatedBy == self() && d.updatedAt == request.time;
+          }
+
+          match /photos/{pid} {
+            allow read: if isMember(coupleId);
+            allow create: if isMember(coupleId)
+              && request.resource.data.keys().hasOnly(['data', 'by', 'at'])
+              && request.resource.data.data is bytes && request.resource.data.data.size() <= 900000
+              && request.resource.data.by == self()
+              && request.resource.data.at == request.time;
+            allow delete: if isMember(coupleId);
+          }
         }
       }
 

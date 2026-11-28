@@ -52,6 +52,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -267,21 +270,27 @@ private fun Disc(modifier: Modifier, label: Color, dim: Boolean = false) {
 
 /** A rubber stamp: "8/10" in a double ring, pressed on at an angle. */
 @Composable
-internal fun RatingStamp(rating: Int, modifier: Modifier, stampSize: androidx.compose.ui.unit.Dp = 62.dp) {
-    val k = stampSize.value / 62f
-    Box(modifier.size(stampSize).rotate(-14f), contentAlignment = Alignment.Center) {
+internal fun RatingStamp(rating: Int, modifier: Modifier, stampSize: androidx.compose.ui.unit.Dp = 46.dp) {
+    // A paper sticker: an opaque cream disc with red ink rings, so it reads on any cover.
+    val k = stampSize.value / 46f
+    Box(modifier.size(stampSize).rotate(-14f).semantics(mergeDescendants = true) { contentDescription = "Rated $rating out of 10" }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
-            drawCircle(StampRed.copy(alpha = 0.18f), r, center)
-            drawCircle(StampRed.copy(alpha = 0.9f), r - 2f * k, center, style = Stroke(5f * k))
-            drawCircle(StampRed.copy(alpha = 0.9f), r - 11f * k, center, style = Stroke(2f * k))
+            drawCircle(StickerShade, r, center + Offset(0f, 1.dp.toPx() * k))
+            drawCircle(StickerPaper, r, center)
+            drawCircle(StampRed, r - 2.dp.toPx() * k, center, style = Stroke(2.dp.toPx() * k))
+            drawCircle(StampRed, r - 5.dp.toPx() * k, center, style = Stroke(0.8.dp.toPx() * k))
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("$rating", color = StampRed, fontSize = 22.sp * k, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
-            Text("/10", color = StampRed, fontSize = 10.sp * k, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 4.dp * k))
+        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.clearAndSetSemantics { }) {
+            Text("$rating", color = StickerInk, fontSize = 23.sp * k, lineHeight = 23.sp * k, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
+            Text("/10", color = StickerInk, fontSize = 9.sp * k, lineHeight = 9.sp * k, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 3.dp * k))
         }
     }
 }
+
+private val StickerPaper = Color(0xFFECE3CF)
+private val StickerShade = Color(0x55000000)
+private val StickerInk = Color(0xFFB5302A)
 
 @Composable
 private fun PlayButton(onPlay: () -> Unit) = androidx.compose.foundation.layout.BoxWithConstraints {

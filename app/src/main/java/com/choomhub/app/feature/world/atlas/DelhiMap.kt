@@ -28,5 +28,22 @@ internal object DelhiMap {
         Triple("Akshardham", 77.2773f, 28.6125f),
         Triple("Jama Masjid", 77.2330f, 28.6507f),
         Triple("Airport", 77.0848f, 28.5554f),
+        Triple("Rashtrapati Bhavan", 77.1996f, 28.6144f),
+        Triple("Safdarjung Tomb", 77.2106f, 28.5894f),
+        Triple("Purana Qila", 77.2437f, 28.6093f),
+    )
+
+    /**
+     * Smaller spots (markets, hangouts), named only when you're zoomed right in, so the bigger
+     * landmarks keep their room. Coordinates from OpenStreetMap.
+     */
+    val MINOR_LANDMARKS = listOf(
+        Triple("MKT", 77.2245f, 28.7043f),
+        Triple("Kamla Nagar", 77.2073f, 28.6787f),
+        Triple("Sheesh Mahal", 77.1543f, 28.7201f),
+        Triple("NSP", 77.1525f, 28.6960f),
+        Triple("Sarojini Nagar", 77.1963f, 28.5769f),
+        Triple("Dilli Haat", 77.2085f, 28.5737f),
+        Triple("Select Citywalk", 77.2195f, 28.5280f),
     )
 }

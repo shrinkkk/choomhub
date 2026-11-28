@@ -1,15 +1,9 @@
 package com.choomhub.app.feature.world.cabinet
 
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import com.choomhub.app.domain.model.MeetupActivity
 import kotlin.random.Random
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -43,9 +37,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.choomhub.app.domain.model.FoodStop
+import com.choomhub.app.data.place.PlaceFinder
+import com.choomhub.app.data.place.PlaceRules
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,11 +56,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,15 +77,10 @@ import com.choomhub.app.core.designsystem.component.PolaroidFilter
 import com.choomhub.app.core.designsystem.theme.ChoomHubTextStyles
 import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
 import com.choomhub.app.domain.model.MeetupLog
-import com.choomhub.app.domain.model.MeetupPlace
 import com.choomhub.app.domain.model.MeetupRules
 import com.choomhub.app.domain.repository.MeetupLogRepository
 import com.choomhub.app.domain.repository.ProfileRepository
 import com.choomhub.app.feature.pet.PetIcons
-import com.choomhub.app.feature.world.atlas.AtlasPin
-import com.choomhub.app.feature.world.atlas.DelhiAtlas
-import com.choomhub.app.feature.world.atlas.MapWindow
-import com.choomhub.app.feature.world.atlas.projectPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,7 +93,6 @@ import kotlinx.serialization.Serializable
 import java.time.Clock
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle as DayStyle
 import java.util.Locale
 import javax.inject.Inject
 
@@ -109,23 +101,35 @@ import javax.inject.Inject
 data class MeetupViewRoute(val id: String)
 
 /** A logged date, with its place in the cabinet's numbering. */
-data class MeetupViewUi(val meetup: MeetupLog, val number: Int, val partner: String)
+data class MeetupViewUi(val meetup: MeetupLog, val number: Int, val partner: String, val foods: List<FoodStop> = emptyList())
 
 @HiltViewModel
 class MeetupViewViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val meetups: MeetupLogRepository,
+    private val placeFinder: PlaceFinder,
     profile: ProfileRepository,
     ticker: SecondTicker,
     clock: Clock,
 ) : ViewModel() {
     val id: String = savedState.toRoute<MeetupViewRoute>().id
 
-    val ui: StateFlow<MeetupViewUi?> = combine(meetups.observe(), profile.observeNames()) { all, names ->
+    val ui: StateFlow<MeetupViewUi?> = combine(meetups.observe(), profile.observeNames(), meetups.observeFoods(id)) { all, names, foods ->
         val ordered = MeetupRules.inOrder(all)
         val i = ordered.indexOfFirst { it.id == id }
-        if (i < 0) null else MeetupViewUi(ordered[i], i + 1, names.partnerName ?: "They")
+        if (i < 0) null else MeetupViewUi(ordered[i], i + 1, names.partnerName ?: "They", foods.filter { it.shown })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun foodPhoto(foodId: String, photoId: String): Flow<ByteArray?> = meetups.observeFoodPhoto(id, foodId, photoId)
+
+    /**
+     * A Google search for exactly this spot: its name and the address it was found at. One logged
+     * before addresses were kept gets its address looked up from its pin first.
+     */
+    suspend fun searchUrl(name: String, address: String?, lat: Double?, lon: Double?): String {
+        val known = address ?: if (lat != null && lon != null) placeFinder.addressOf(lat, lon) else null
+        return PlaceRules.googleSearch(name, known, lat, lon)
+    }
 
     val now: StateFlow<Instant> = ticker.ticks().onStart { emit(clock.instant()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), clock.instant())
@@ -147,6 +151,12 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
     val now by viewModel.now.collectAsStateWithLifecycle()
     val colors = ChoomHubTheme.colors
     var bigPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    var bigFood by rememberSaveable { mutableStateOf<String?>(null) }
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val open: (String, String?, Double?, Double?) -> Unit = { name, address, lat, lon ->
+        scope.launch { runCatching { uriHandler.openUri(viewModel.searchUrl(name, address, lat, lon)) } }
+    }
     val ui = state
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -196,21 +206,19 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
             Text("${MeetupRules.duration(minutes)} together", style = ChoomHubTextStyles.Handwritten, color = colors.pink, modifier = Modifier.testTag("view_together"))
         }
 
-        // One place: just where, up here. Several get the sketched route further down.
-        if (m.places.size == 1) {
-            val only = m.places.first()
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp).testTag("view_place")) {
-                Canvas(Modifier.size(width = 18.dp, height = 24.dp)) { pushPin(Offset(size.width * 0.6f, size.height), 7.dp.toPx(), null, null, colors.bone, false) }
-                Spacer(Modifier.width(8.dp))
-                Text(only.name.ifBlank { "A pin on the map" }, style = MaterialTheme.typography.titleMedium, color = colors.textMain)
-            }
+        // Where you went, top of the page: one place, or the stops in order like a route.
+        if (m.places.isNotEmpty()) {
+            PlaceStack(
+                m.places,
+                onSearch = { i -> m.places.getOrNull(i)?.let { p -> open(p.name, p.address, p.lat, p.lon) } },
+                modifier = Modifier.padding(top = 10.dp).fillMaxWidth().testTag("view_places"),
+            )
         }
 
         // The numbers, as little ink tags.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 14.dp)) {
             listOfNotNull(
                 minutes?.let { "TIME" to MeetupRules.duration(it) },
-                m.places.size.takeIf { it > 1 }?.let { "PLACES" to "$it" },
                 m.photos.size.takeIf { it > 0 }?.let { "PHOTOS" to "$it" },
             ).forEach { (label, value) -> InkTag(label, value) }
         }
@@ -232,16 +240,27 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
             PhotoStrip(m, viewModel, onOpen = { bigPhoto = it })
         }
 
-        if (m.places.size > 1) {
-            Section("THE ROUTE")
-            RouteSketch(m.places, Modifier.fillMaxWidth().testTag("view_route"))
-        }
 
         val did = activityLabels(m)
         if (did.isNotEmpty()) {
             Section("WHAT WE DID")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 did.forEach { PillBadge(it, color = colors.lavender) }
+            }
+        }
+
+        // Where you ate, if you did: separate from the Food tag above.
+        if (ui.foods.isNotEmpty()) {
+            Section("WHAT WE ATE")
+            ui.foods.forEachIndexed { i, food ->
+                FoodCard(
+                    index = i,
+                    food = food,
+                    partner = ui.partner,
+                    thumb = { null },
+                    onSearch = { open(food.name, food.address, food.lat, food.lon) },
+                    onPhoto = { pid -> bigFood = "${food.id}/$pid" },
+                )
             }
         }
 
@@ -271,6 +290,20 @@ fun MeetupViewScreen(contentPadding: PaddingValues, onEdit: (String) -> Unit, on
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
+    }
+    bigFood?.let { key ->
+        val (fid, pid) = key.split("/").let { it.first() to it.last() }
+        val food = ui?.foods?.firstOrNull { it.id == fid }
+        val bytes by remember(key) { viewModel.foodPhoto(fid, pid) }.collectAsStateWithLifecycle(null)
+        Box(
+            Modifier.fillMaxSize().background(Color(0xF00B090F)).clickable(role = Role.Button, onClickLabel = "Close") { bigFood = null }.testTag("view_food_photo_big"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.fillMaxWidth().padding(16.dp)) {
+                SnapPhoto(bytes ?: food?.photos?.firstOrNull { it.id == pid }?.thumb, aspect = 1f, contentDescription = "Food photo", colorFilter = PolaroidFilter.colorFilter, modifier = Modifier.fillMaxWidth())
+                food?.stamps?.get(pid)?.let { FilmStamp(it, 24.sp, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp)) }
+            }
+        }
     }
     bigPhoto?.let { pid ->
         val bytes by remember(pid) { viewModel.photo(pid) }.collectAsStateWithLifecycle(null)
@@ -384,90 +417,3 @@ internal fun DrawScope.pushPin(at: Offset, r: Float, number: String?, measurer: 
 }
 
 private val PinRed = Color(0xFF8E3350)
-
-/**
- * Brush dashes along [path]: short, chunky, a little uneven, like a felt-tip line on a hand-drawn
- * map.
- */
-internal fun DrawScope.brushDashes(path: Path, color: Color, seed: Int) {
-    val r = Random(seed)
-    val measure = PathMeasure().apply { setPath(path, false) }
-    val total = measure.length
-    val dash = 9.dp.toPx()
-    val gap = 6.5.dp.toPx()
-    var at = 3.dp.toPx()
-    while (at < total - 3.dp.toPx()) {
-        val l = dash * (0.75f + r.nextFloat() * 0.5f)
-        val seg = Path()
-        measure.getSegment(at, (at + l).coerceAtMost(total), seg, true)
-        drawPath(seg, color, style = Stroke(3.4.dp.toPx() * (0.85f + r.nextFloat() * 0.3f), cap = StrokeCap.Round))
-        drawPath(seg, color.copy(alpha = 0.45f), style = Stroke(1.3.dp.toPx(), cap = StrokeCap.Butt))
-        at += l + gap
-    }
-}
-
-/** Where each stop sits on the sketch: down the left, swaying side to side, in order. */
-internal fun sketchSpots(count: Int, width: Float, top: Float, step: Float): List<Offset> =
-    List(count) { i -> Offset(width * (if (i % 2 == 0) 0.13f else 0.33f), top + i * step) }
-
-/**
- * The day's places, sketched like a hand-drawn map: numbered push-pins down the left, joined in
- * order by curved brush-dash lines, each name on the right. A place that isn't on the map gets a
- * hollow pin and a fainter line.
- */
-@Composable
-internal fun RouteSketch(places: List<MeetupPlace>, modifier: Modifier = Modifier) {
-    val colors = ChoomHubTheme.colors
-    val measurer = rememberTextMeasurer()
-    val step = 84.dp
-    Canvas(
-        modifier
-            .height(step * (places.size - 1) + 92.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF17131D))
-            .border(1.dp, colors.lavender.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
-            .semantics {
-                contentDescription = "Route: " + places.mapIndexed { i, p -> "${i + 1} ${p.name.ifBlank { "a pin on the map" }}${if (p.hasPin) "" else " (not on the map)"}" }.joinToString(", ")
-            },
-    ) {
-        val spots = sketchSpots(places.size, size.width, 58.dp.toPx(), step.toPx())
-        // The lines first, so the pins sit on top of them.
-        spots.zipWithNext().forEachIndexed { k, (a, b) ->
-            val mid = (a + b) / 2f
-            val bow = (if (k % 2 == 0) -1f else 1f) * 26.dp.toPx()
-            val ctrl = Offset((mid.x + bow).coerceIn(10.dp.toPx(), size.width * 0.45f), mid.y)
-            val path = Path().apply {
-                moveTo(a.x, a.y)
-                quadraticTo(ctrl.x, ctrl.y, b.x, b.y)
-            }
-            val faint = !places[k + 1].hasPin
-            brushDashes(path, if (faint) colors.bone.copy(alpha = 0.4f) else colors.bone.copy(alpha = 0.82f), seed = 10 + k)
-        }
-        places.forEachIndexed { i, p ->
-            val at = spots[i]
-            val name = measurer.measure(
-                p.name.ifBlank { "A pin on the map" },
-                TextStyle(fontSize = 19.sp, color = colors.bone, fontFamily = ChoomHubTextStyles.Handwritten.fontFamily, fontStyle = FontStyle.Italic),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                constraints = androidx.compose.ui.unit.Constraints(maxWidth = (size.width * 0.46f).toInt()),
-            )
-            val tl = Offset(size.width * 0.5f, at.y - 30.dp.toPx() - name.size.height / 2f)
-            // A faint pencil leader from the pin's head to its name.
-            drawLine(
-                colors.textSecondary.copy(alpha = 0.35f),
-                at + Offset(6.dp.toPx(), -19.dp.toPx()),
-                Offset(tl.x - 8.dp.toPx(), tl.y + name.size.height / 2f),
-                1.dp.toPx(),
-                StrokeCap.Round,
-                PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())),
-            )
-            drawText(name, topLeft = tl)
-            if (!p.hasPin) {
-                val note = measurer.measure("not on the map", TextStyle(fontSize = 11.sp, color = colors.textFaint, fontFamily = ChoomHubTextStyles.Handwritten.fontFamily, fontStyle = FontStyle.Italic))
-                drawText(note, topLeft = tl + Offset(2f, name.size.height - 2f))
-            }
-            pushPin(at, 12.dp.toPx(), if (p.hasPin) "${i + 1}" else "?", measurer, colors.bone, unknown = !p.hasPin, seed = i)
-        }
-    }
-}

@@ -12,6 +12,8 @@ import com.choomhub.app.core.common.SecondTicker
 import com.choomhub.app.data.place.PlaceFinder
 import com.choomhub.app.data.snap.SnapImages
 import com.choomhub.app.domain.model.CoupleNames
+import com.choomhub.app.domain.model.FoodEdit
+import com.choomhub.app.domain.model.FoodStop
 import com.choomhub.app.domain.model.MeetupActivity
 import com.choomhub.app.domain.model.MeetupEdit
 import com.choomhub.app.domain.model.MeetupLog
@@ -44,6 +46,7 @@ import javax.inject.Inject
 @HiltViewModel
 class WorldViewModel @Inject constructor(
     private val meetups: MeetupLogRepository,
+    private val placeFinder: PlaceFinder,
     songs: SongRepository,
     profile: ProfileRepository,
     ticker: SecondTicker,
@@ -74,6 +77,9 @@ class WorldViewModel @Inject constructor(
     }
 
     fun photo(meetupId: String, photoId: String): Flow<ByteArray?> = meetups.observePhoto(meetupId, photoId)
+
+    /** The full address at a pin, for a Google search of a place logged before addresses were kept. */
+    suspend fun addressOf(lat: Double, lon: Double): String? = placeFinder.addressOf(lat, lon)
 }
 
 @Serializable
@@ -87,10 +93,13 @@ class MeetupViewModel @Inject constructor(
     private val images: SnapImages,
     private val placesFinder: PlaceFinder,
     private val notifier: Notifier,
+    profile: ProfileRepository,
     ticker: SecondTicker,
     private val clock: Clock,
 ) : ViewModel() {
     val id: String = savedState.toRoute<MeetupRoute>().id
+
+    val names: StateFlow<CoupleNames> = profile.observeNames().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoupleNames(null, null))
 
     val meetup: StateFlow<MeetupLog?> = meetups.observe(id).stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val now: StateFlow<Instant> = ticker.ticks().onStart { emit(clock.instant()) }
@@ -108,16 +117,18 @@ class MeetupViewModel @Inject constructor(
     fun photo(photoId: String): Flow<ByteArray?> = meetups.observePhoto(id, photoId)
 
     private val pending = HashMap<String, Job>()
-    private val unsaved = HashMap<String, MeetupEdit>()
+    private val unsaved = HashMap<String, suspend () -> Unit>()
 
     /** Saves after a short pause, so typing doesn't write on every key. */
-    private fun later(key: String, edit: MeetupEdit, then: () -> Unit = {}) {
+    private fun later(key: String, edit: MeetupEdit, then: () -> Unit = {}) = laterDo(key, { meetups.edit(id, edit) }, then)
+
+    private fun laterDo(key: String, write: suspend () -> Unit, then: () -> Unit = {}) {
         pending.remove(key)?.cancel()
-        unsaved[key] = edit
+        unsaved[key] = write
         pending[key] = viewModelScope.launch {
             delay(700)
             unsaved.remove(key)
-            meetups.edit(id, edit)
+            write()
             then()
         }
     }
@@ -126,7 +137,7 @@ class MeetupViewModel @Inject constructor(
         // Left the screen mid-typing: what was typed still gets saved.
         val left = unsaved.values.toList()
         unsaved.clear()
-        if (left.isNotEmpty()) Flush.scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { left.forEach { meetups.edit(id, it) } }
+        if (left.isNotEmpty()) Flush.scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { left.forEach { it() } }
     }
 
     private fun now(edit: MeetupEdit) {
@@ -187,12 +198,32 @@ class MeetupViewModel @Inject constructor(
     /** Typing a name: the pin it had stays until it's found again or moved. */
     fun setPlaceName(index: Int, text: String) = changePlaces(typing = true) { if (it.reach(index)) it[index] = it[index].copy(name = text.take(MeetupRules.MAX_PLACE)) }
 
-    private fun pin(index: Int, lat: Double, lon: Double, name: String? = null) = changePlaces {
-        if (it.reach(index)) it[index] = it[index].copy(lat = lat, lon = lon, name = it[index].name.ifBlank { name.orEmpty() })
+    /**
+     * Puts place [index] on the map. [name] replaces the typed one when [rename] (a match picked
+     * from a search, which has its own name); otherwise it only fills an empty name.
+     */
+    private fun pin(index: Int, lat: Double, lon: Double, name: String? = null, address: String? = null, rename: Boolean = false) = changePlaces {
+        if (it.reach(index)) {
+            val old = it[index]
+            val newName = if (rename && !name.isNullOrBlank()) name else old.name.ifBlank { name.orEmpty() }
+            it[index] = old.copy(lat = lat, lon = lon, name = newName.take(MeetupRules.MAX_PLACE), address = address)
+        }
     }
 
-    /** Several spots share the typed name: which one it was. */
-    data class PlaceChoices(val index: Int, val typed: String, val options: List<FoundPlace>)
+    /** Dragged place [from] to [to]: the route follows the new order. */
+    fun movePlace(from: Int, to: Int) {
+        val next = MeetupRules.moved(places.value, from, to)
+        if (next != places.value) changePlaces { list -> list.clear(); list.addAll(next) }
+    }
+
+    /** What a search found: which one it was. [foodId] when it's for an outlet, else place [index]. */
+    data class PlaceChoices(val index: Int, val typed: String, val options: List<FoundPlace>, val foodId: String? = null)
+
+    /** Searches start near where you already were that day. */
+    private fun nearToday(skipFood: String? = null): Pair<Double, Double>? {
+        val placesPin = places.value.firstOrNull { it.hasPin }?.let { it.lat!! to it.lon!! }
+        return placesPin ?: foods.value.firstOrNull { it.id != skipFood && it.hasPin }?.let { it.lat!! to it.lon!! }
+    }
 
     private val _choices = MutableStateFlow<PlaceChoices?>(null)
     val choices: StateFlow<PlaceChoices?> = _choices.asStateFlow()
@@ -203,7 +234,7 @@ class MeetupViewModel @Inject constructor(
         if (text.isBlank()) return
         viewModelScope.launch {
             _busy.value = "Finding it on the map…"
-            val hits = placesFinder.searchAll(text)
+            val hits = placesFinder.searchAll(text, nearToday())
             _busy.value = null
             // Always shown to check, even one match: a name can belong to more than one spot
             // (Sheesh Mahal in Shalimar Bagh, Sheesh Mahal near Jama Masjid), and the phone's
@@ -213,10 +244,19 @@ class MeetupViewModel @Inject constructor(
         }
     }
 
+    /** Picked from the search: it takes the match's own name and address, not the words typed to find it. */
     fun choose(option: FoundPlace?) {
         val c = _choices.value ?: return
         _choices.value = null
-        if (option != null) pin(c.index, option.lat, option.lon)
+        if (option == null) return
+        if (c.foodId != null) {
+            // The words typed to find it give way to its own name.
+            pending.remove("food_name_${c.foodId}")?.cancel()
+            unsaved.remove("food_name_${c.foodId}")
+            later(c.foodId, FoodEdit(name = option.name ?: c.typed, address = option.address, lat = option.lat, lon = option.lon), now = true)
+        } else {
+            pin(c.index, option.lat, option.lon, option.name, option.address, rename = true)
+        }
     }
 
     val canFindHere: Boolean get() = placesFinder.hasLocationPermission()
@@ -230,7 +270,7 @@ class MeetupViewModel @Inject constructor(
             if (here == null) {
                 _message.value = "Couldn't get your location. Turn on location, or pin it yourself."
             } else {
-                pin(index, here.lat, here.lon, here.name)
+                pin(index, here.lat, here.lon, here.name, placesFinder.addressOf(here.lat, here.lon))
             }
         }
     }
@@ -239,8 +279,87 @@ class MeetupViewModel @Inject constructor(
     fun pinAt(index: Int, lat: Double, lon: Double) {
         viewModelScope.launch {
             val name = if (places.value.getOrNull(index)?.name.isNullOrBlank()) placesFinder.nameOf(lat, lon) else null
-            pin(index, lat, lon, name)
+            pin(index, lat, lon, name, placesFinder.addressOf(lat, lon))
         }
+    }
+
+    // --- Where you ate: outlets, scores, one shared remark, food photos ---
+
+    val foods: StateFlow<List<FoodStop>> = meetups.observeFoods(id).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun foodPhoto(foodId: String, photoId: String): Flow<ByteArray?> = meetups.observeFoodPhoto(id, foodId, photoId)
+
+    private fun later(foodId: String, edit: FoodEdit, now: Boolean = false, key: String = "food_$foodId") {
+        if (now) {
+            pending.remove(key)?.cancel()
+            unsaved.remove(key)
+            viewModelScope.launch { meetups.editFood(id, foodId, edit) }
+        } else {
+            laterDo(key, { meetups.editFood(id, foodId, edit) })
+        }
+    }
+
+    fun addFood() {
+        if (foods.value.size >= MeetupRules.MAX_FOODS) return
+        viewModelScope.launch { meetups.addFood(id) }
+    }
+
+    /** Typing the outlet's name (the spot it was found at stays until it's found again). */
+    fun setFoodName(foodId: String, text: String) = later(foodId, FoodEdit(name = text.take(MeetupRules.MAX_PLACE)), key = "food_name_$foodId")
+
+    fun setRemark(foodId: String, text: String) =
+        later(foodId, if (text.isBlank()) FoodEdit(clear = setOf("remark")) else FoodEdit(remark = text.take(MeetupRules.MAX_REMARK)), key = "food_remark_$foodId")
+
+    /** Your score; tapping the same one again takes it back. */
+    fun rate(foodId: String, score: Int) {
+        val mine = foods.value.firstOrNull { it.id == foodId }?.myScore
+        viewModelScope.launch { meetups.rateFood(id, foodId, if (mine == score) null else score) }
+    }
+
+    fun removeFood(foodId: String) {
+        val food = foods.value.firstOrNull { it.id == foodId } ?: return
+        listOf("food_$foodId", "food_name_$foodId", "food_remark_$foodId").forEach { pending.remove(it)?.cancel(); unsaved.remove(it) }
+        viewModelScope.launch { meetups.removeFood(id, food) }
+    }
+
+    /** Finds the outlet's typed name on the map (Delhi) and asks which one it was. */
+    fun findFood(foodId: String, typed: String) {
+        val text = typed.trim()
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            _busy.value = "Finding it on the map…"
+            val hits = placesFinder.searchAll(text, nearToday(skipFood = foodId))
+            _busy.value = null
+            if (hits.isEmpty()) _message.value = "Couldn't find that outlet. Try adding the area (\"$text, Rohini\")."
+            else _choices.value = PlaceChoices(-1, text, hits, foodId)
+        }
+    }
+
+    /** Food photos for one outlet (up to four), made small like the date's own, film-stamped when live. */
+    fun addFoodPhotos(foodId: String, uris: List<Uri>, fromCamera: Boolean = false) {
+        val food = foods.value.firstOrNull { it.id == foodId } ?: return
+        val room = MeetupRules.MAX_FOOD_PHOTOS - food.photos.size
+        if (room <= 0) {
+            _message.value = "Four's the most for one place. Take one out to add another."
+            return
+        }
+        if (uris.size > room) _message.value = "Only $room more fit, so the first $room were added."
+        viewModelScope.launch {
+            _busy.value = "Adding photos…"
+            uris.take(room).forEach { uri ->
+                val prepared = images.prepare(uri)
+                val current = foods.value.firstOrNull { it.id == foodId } ?: return@forEach
+                val live = meetup.value?.live == true
+                val stamp = if (fromCamera && live) MeetupRules.stamp(java.time.LocalTime.now(clock)) else null
+                if (prepared != null) meetups.addFoodPhoto(id, current, prepared, stamp)
+            }
+            _busy.value = null
+        }
+    }
+
+    fun removeFoodPhoto(foodId: String, photoId: String) {
+        val food = foods.value.firstOrNull { it.id == foodId } ?: return
+        viewModelScope.launch { meetups.removeFoodPhoto(id, food, photoId) }
     }
 
     fun toggle(activity: MeetupActivity) {
@@ -354,7 +473,7 @@ class MeetupViewModel @Inject constructor(
         val left = unsaved.values.toList()
         unsaved.keys.toList().forEach { pending.remove(it)?.cancel() }
         unsaved.clear()
-        left.forEach { meetups.edit(id, it) }
+        left.forEach { it() }
     }
 
     fun pinned() {
