@@ -1,6 +1,6 @@
 # Roadmap
 
-Status key: ✅ done · 🚧 in progress · ⬜ planned
+Status key: ✅ done · 🟡 mostly done · 🚧 in progress · ⬜ planned
 
 The order after Milestone 1 is a proposal; it will change as we go.
 
@@ -42,55 +42,50 @@ The order after Milestone 1 is a proposal; it will change as we go.
 - ✅ Header art no longer rotates; motifs placed on the other screens
 - ✅ App icon is the bored cat (plus a themed-icon silhouette)
 
-## Milestone 2: Backend foundation and pairing 🚧
+## Milestone 2: Backend foundation and pairing 🟡
 
 - ✅ Firebase (Spark, free) wired from `local.properties`; device-only mode without it
 - ✅ Google sign-in (Credential Manager)
 - ✅ Start a space / join with a single-use, 48-hour invite code; at most two people
 - ✅ Leave a space from Settings (type "I hate *name*" to confirm); come back with a new code on any Google account and keep everything; the last one out deletes it all
-- ✅ Names and meetup synced through Firestore (offline cache, queued writes)
-- ✅ Security rules + emulator tests (28 cases now)
-- ⬜ Verified on real devices (sign-in, start space, join from a second account/emulator)
+- ✅ Names, roles, the meetup and everything after synced through Firestore (offline cache, queued writes)
+- ✅ Security rules for every collection, with emulator tests (62 cases)
+- ✅ Your space has a name ("ChoomHub" until either of you changes it), shown at the top of Home
+- ⬜ Verified on two real phones (one phone for now, so the app stays a surprise)
 - ⬜ Avatars
 
 ## Milestone 3: Moods and gestures 🟡
 
 - ✅ Mood picker (an optional 80-character note), synced; partner's mood and yours on Home
-- ✅ Editable shared mood list (Settings → Moods): add custom moods, remove any, restore defaults
+- ✅ Editable shared mood list (Settings → Customise): add your own, remove any, pick their colours, restore defaults
 - ✅ Hugs, forehead kisses, head pats, tomato deliveries: sent, kept in a shared history, last each
-  way shown on Home, 3-second cooldown per gesture
+  way shown on Home, 3-second cooldown per gesture; tomatoes splat across their screen
 - ✅ Push notifications for both, each with its own switch (Gestures, Moods)
 - ⬜ Thinking-of-you, comfort, custom gestures
 - ⬜ Current activity/status, daily check-ins, stay-with-me mode
 
-## Milestone 4: Notifications 🟡 (built; needs the one-time setup and a device check)
+## Milestone 4: Notifications 🟡
 
 - ✅ FCM registration by installation id, synced per phone; removed on sign-out
 - ✅ Channels per category (Meetup, Space, Other); Android 13+ permission asked once
 - ✅ Per-category switches in Settings, respected by the Worker; "Send a test" button
 - ✅ Cloudflare Worker (free) that verifies the sender and sends FCM HTTP v1 pushes (unit + emulator tests)
-- ✅ Queued sending with retries (WorkManager); meetup set/cleared, joined, renamed notify the partner
+- ✅ Queued sending with retries (WorkManager); a retried send never notifies twice
+- ✅ Categories for each feature as it landed: meetup, space, gestures, moods, snaps and reactions,
+  songs and ratings, points, the shop, the Pet House, the focus room, bounties, collections and the Archive
 - ⬜ Deploy the Worker and verify on both phones ([setup guide](NOTIFICATIONS_SETUP.md))
-- ⬜ New categories as features land (moods, gestures, snaps, messages)
 - ⬜ Fallback: periodic background check, only if pushes prove unreliable
 
-## Milestone 5: Snaps and widget ✅
+## Milestone 5: Snaps, songs and widget ✅
 
 (Random snap prompts were built and then removed at the owner's request: they felt robotic.)
 
 - ✅ Camera only (no gallery, by choice), caption, on-phone compression (≤ 1280 px, < 850 KB), stored in Firestore
 - ✅ Partner's latest snap on Home ("new" until opened); sending a new one removes your previous unless kept
-- ✅ Keep → collections in Our World → Memory Lane (create, toggle per snap, grid per collection)
-- ✅ Focus room (Activities): a pixel-art room with both desks; entering turns on Do Not Disturb,
-  starts your stopwatch and tells them; breaks on the beanbags with an alarm when they end (and
-  how far over you are); a scoreboard (this week / all time), 1 point per focused hour, fire and
-  rain sounds, nudges, and a jam link hidden in the record player
-- ✅ Memory Lane as polaroid strings: closed stacks that unfold in place, date on the frame, time
-  stamped on the photo, a polaroid look on kept photos; long-press to rename/delete a collection
-  or to set a cover / remove a photo; empty collections from + New; keep picker on the snap screen
+- ✅ Keep → collections in Our World → Memory Lane; keep while sending
+- ✅ Reactions with any emoji (one each), pushed to the sender
 - ✅ Push notification for new snaps (Snaps switch)
-- ✅ Songs below the snap: share one from Spotify (Share → ChoomHub, or paste a link), cover and play button on their phone, rated 1–10 with a stamp on the cover; Songs switch
-- ✅ Reactions (one each, from 🖤 🥺 😭 😂 🔥 🍅), pushed to the sender
+- ✅ Songs below the snap: share a song, album or playlist from Spotify (Share → ChoomHub, or paste a link), cover and play button on their phone, rated 1–10 with a paper sticker stamp on the cover; Songs switch
 - ✅ Home-screen widget with their latest snap; refreshes when a snap arrives, when you leave the app, and hourly
 
 ## Milestone 6: Pet House ✅
@@ -99,11 +94,11 @@ Replaces the Messages tab (ADR-039); messages and letters are dropped for now.
 
 - ✅ Adopt a black kitten together: one suggests a name, the other agrees (or bring it home anyway); that day is its birthday, and it's a kitten for 21 days
 - ✅ Six needs that drift in real time (food, water, energy, litter, fun, love), worked out from timestamps so nothing runs on a server
-- ✅ Hands-on care: food choices with a favourite and a dislike, hold-to-pour water, scoop the clumps, petting by zone (the belly bites), brushing, a chase game with the toys you own, weekly nail trims
+- ✅ Hands-on care: food choices with a favourite and a dislike, hold-to-pour water, scoop the clumps, petting by zone (the belly bites), brushing, a game for each toy you own, weekly nail trims
 - ✅ Two-person jobs: the vet and baths need one of you to start and the other to help (pushed), then three days of medicine
 - ✅ Personality (two traits), a bond with each of you, a care streak, weight (overfeeding makes it chonky)
-- ✅ Its own apartment that it wanders around, and where it shows what it needs; daily gifts (rocks and fossils are rare), a diary in its voice, 18 trophies
-- ✅ Separate cat coins for each of you (care, a daily visit, focus hours); a shop with food, toys, furniture, 15 outfits and decor
+- ✅ Its own apartment that it wanders around, and where it shows what it needs; daily gifts (rocks and fossils are rare), a diary in its voice kept month by month, trophies, a dot for anything new
+- ✅ Separate cat coins for each of you (care, a daily visit, focus hours); a shop with food, toys, furniture, outfits by slot and decor
 - ✅ Links: gestures give it a little love, focus hours give coins, petting together gives a double purr, a status line on Home
 - ✅ Gentle reminders on your own phone (never at night, at most three a day) and a "Pet House" notification switch
 
@@ -111,9 +106,21 @@ Replaces the Messages tab (ADR-039); messages and letters are dropped for now.
 
 - ✅ Points ledger (append-only; totals are summed, never stored), stacked boxes with yours on top
 - ✅ Award or take away your partner's points (1–10, optional reason; totals can go negative), pushed with the role named
-- ⬜ Achievements with descriptions
-- ✅ Points shop (Activities, full screen): 12 starting rewards, buy with your own points, cash in, they mark it done, give back unused ones; Shop / Yours / Theirs tabs
+- ✅ Points shop (Activities, a tent with the cat behind the counter): starting rewards, buy with your own points, cash in, they mark it done, give back unused ones; Shop / Yours / Theirs tabs
 - ✅ Custom rewards, price changes and removals, each needing the other one to agree
+- ✅ Bounty board: post a task for the other one with a points reward and a due date
+- ✅ Focus room (Activities, through a pair of doors): a pixel-art room with both desks
+  - Entering turns on Do Not Disturb and starts your stopwatch; breaks on the beanbags, with an
+    alarm when they end and how far over you are
+  - Points per focused hour at a rate you both agree on, double for time you focus together;
+    a scoreboard (this week / all time), nudges, and a jam link hidden in the record player
+  - The cat sleeps by the fire, curls up on whoever's on a break, and wanders off when tapped
+  - Your laptop opens a quiet screen: the timer, what you're focusing on (shared), your next
+    point, how they're doing, today / this week / points, a daily goal; keeps the screen on and
+    dims when left alone; optional break nudge and "open when I sit down"
+  - Sounds made on the phone, off until you pick one: fire and rain, quiet rain, waves, white,
+    pink or brown noise, with volume
+- ⬜ Achievements with descriptions
 - ⬜ Points history
 
 ## Milestone 8: Shared cat ✅
@@ -122,13 +129,26 @@ Built as the Pet House (Milestone 6).
 
 ## Milestone 9: Tomato universe ⬜
 
+- ✅ Tomatoes thrown at you splat across your screen
 - ⬜ Tomato gifts, collection, characters and stickers
 - ⬜ Shared tomato garden, surprises
 
-## Milestone 10: Our World ⬜
+## Milestone 10: Our World 🟡
 
-- ⬜ Memory Lane (snap collections, memories, milestones)
-- ⬜ Customisable shared room, photo wall, decorations, shared soundtrack
+- ✅ Memory Lane: kept snaps as strings of polaroids that unfold in place, with covers, renaming
+  and deleting; long-press a photo to tick which collections it's in (newest sent first); only
+  whoever kept a photo can take it out
+- ✅ The Archive: every time you met, logged live or afterwards
+  - Places as numbered stops (drag to reorder, one shown on the postcard), found by the phone's
+    search or a pasted Google Maps link, each opening a Google search
+  - What you did, your firsts and your own activities
+  - Where you ate: each place scored 1–10 by both of you, a shared remark and small polaroids,
+    with the average on the date's page
+  - Photos as polaroids with film-camera date stamps
+- ✅ Record shelf: every song, album and playlist you've sent, yours or theirs
+- ✅ Atlas: Delhi with a pin for everywhere you've been, and a Google search for each
+- ✅ Constellation: your dates as stars, brighter the longer you were together
+- ⬜ Customisable shared room, photo wall, decorations
 - ⬜ Daily questions, mini-games
 
 ## Testing note
