@@ -3,88 +3,133 @@
 *A little world for two.*
 
 ChoomHub is a private Android app for exactly two people: a small, dark, quiet shared space for
-moods, snaps, letters, gestures, playful points, a shared black cat and a fair number of tomatoes
-and crows. It is not a social network: no public profiles, feeds, ads or monetisation.
+moods, snaps, songs, dates, gestures, playful points, a shared black cat and a fair number of
+tomatoes and crows. It is not a social network: no public profiles, feeds, ads or monetisation.
 
 <p align="center">
-  <img src="docs/screenshots/onboarding.png" width="200" alt="First launch: naming your partner" />
-  <img src="docs/screenshots/home.png" width="200" alt="Home screen" />
-  <img src="docs/screenshots/settings.png" width="200" alt="Settings" />
+  <img src="docs/screenshots/onboarding.png" width="180" alt="First launch: naming your partner" />
+  <img src="docs/screenshots/home.png" width="180" alt="Home" />
+  <img src="docs/screenshots/pet_house.png" width="180" alt="Pet House" />
+  <img src="docs/screenshots/our_world.png" width="180" alt="Our World" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/activities.png" width="180" alt="Activities" />
+  <img src="docs/screenshots/focus_room.png" width="180" alt="The focus room" />
+  <img src="docs/screenshots/focus_laptop.png" width="180" alt="The focus room's laptop screen" />
+  <img src="docs/screenshots/settings.png" width="180" alt="Settings" />
 </p>
 <p align="center">
   <img src="docs/screenshots/sky.png" width="620" alt="Home's corner at dawn, day, dusk and night" />
 </p>
 
-<sub>Screenshots are rendered on the JVM by `ScreenshotCaptureTest` / `SkyPhaseCaptureTest`
-(Robolectric), not taken on a device.</sub>
+<sub>Screenshots are rendered on the JVM by the Robolectric capture tests (`ScreenshotCaptureTest`,
+`FocusRoomFlowTest` and others), not taken on a device. The names in them are sample names.</sub>
 
 ## Product vision
 
 Gloomy and alternative rather than cute: rain, ravens and crows, moths and candles, polaroids,
 old-book serif type with a typewriter edge, dusty violet and faded rose on near-black. Warm without
-being sugary. The full feature roadmap lives in [docs/ROADMAP.md](docs/ROADMAP.md).
+being sugary. The feature roadmap lives in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Current status
+## What's in it
 
-What exists **today**:
+**Getting started**
 
-- A buildable single-module Android project (`com.choomhub.app`).
-- A custom dark design system: muted palette, Cormorant Garamond + Space Mono (bundled, OFL),
-  film grain, line-art gesture icons, and hand-drawn Canvas illustrations in one ink style.
-- A **sky that follows the time of day**: dawn, day, dusk and night each have their own dark
-  colours (violet, plum, wine, ink). Home's corner has a dead branch with two ravens facing
-  each other by day and two bats asleep upside down at dusk and night, against the sun or moon.
-- The **app icon** is the shared black cat, bored, on dark violet (themed-icon version included).
-- **Sign-in and pairing** (with Firebase configured): Google sign-in, then one of you starts a
-  space and the other joins with a single-use, 48-hour invite code. At most two people.
-- **Naming**: you name your partner; they name you. Synced through Firestore; editable in Settings.
-- **Meetup countdown** at the top of Home: live days/hrs/min/sec with the shared black cat, whose
-  face goes through seven moods from crying (nothing planned) to ecstatic. Synced between phones.
-- **Good Boy / Good Girl** roles chosen during setup.
-- **Push notifications** (once the free Cloudflare Worker is deployed; see
-  [docs/NOTIFICATIONS_SETUP.md](docs/NOTIFICATIONS_SETUP.md)): your partner hears when you set or
-  clear the meetup, join, or rename them; per-category switches and a test button in Settings.
-- A **home screen** with your partner's real name and **sample** mood, latest snap, gesture
-  buttons, Good Boy / Good Girl points and the shared cat, clearly labelled as sample data.
-- Bottom navigation between Home, Pet House, Activities, Our World and Settings.
-- Unit tests plus Robolectric UI tests (onboarding, renaming, navigation, screenshot capture).
+- Google sign-in, then one of you starts a space and the other joins with a single-use, 48-hour
+  invite code. Two people at most.
+- You name your partner and they name you; one of you is the Good Boy, the other the Good Girl.
+- The space itself has a name too ("ChoomHub" until either of you changes it), shown at the top
+  of Home.
 
-- **Moods and gestures**: set your mood (with an optional note) and see theirs on Home; send hugs,
-  forehead kisses, head pats and tomatoes. Both notify the other phone.
+**Home**
 
-- **Snaps** (camera only): send one with a caption; each of you has one current snap, which
-  replaces your last unless one of you kept it. React to theirs; kept snaps hang in collections in
-  Our World → Memory Lane, as strings of polaroids that unfold in place. A home-screen widget shows their latest snap.
-- **Songs**: share a song from Spotify (Share → ChoomHub); it shows on their Home with the cover
-  and a play button until you send another, and they rate it out of 10.
-- **Points**: award your partner Good Boy / Good Girl points (or take some away) with a reason;
-  totals come from a ledger nobody can edit. Spend them in the **points shop** (Activities) on
-  rewards your partner owes you; new rewards and price changes need you both to agree.
+- A **meetup countdown** (days, hours, minutes, seconds) with the shared black cat, whose face
+  goes from crying (nothing planned) to ecstatic as the day gets closer.
+- **Moods** with an optional note, from a mood list you can edit and colour together.
+- Their **latest snap** and **latest song**, and **gestures** to send: hugs, forehead kisses,
+  head pats and tomatoes (which land on their screen).
+- **Points**: award Good Boy / Good Girl points or take some away, with a reason. Totals come from
+  a ledger nobody can edit.
+- A **sky that follows the time of day**: dawn, day, dusk and night each have their own colours,
+  with ravens on a branch by day and sleeping bats at dusk and night.
 
-- **Pet House**: a black cat you adopt and name together, with needs that drift in real time,
-  hands-on care (feeding, water, litter, petting, brushing, play, nails), two-person vet trips and
-  baths, gifts, a diary in its voice, trophies, and a shop paid for in cat coins.
+**Snaps and songs**
 
-Without Firebase config the app runs in device-only mode.
+- Snaps are camera-only, with a caption. Each of you has one current snap, which replaces your
+  last unless one of you kept it. React to theirs with any emoji.
+- Share a song, album or playlist from Spotify (Share → ChoomHub). It shows on their Home with
+  the cover and a play button, and they rate it out of 10 with a paper sticker stamp.
+- A home-screen widget shows their latest snap.
+
+**Pet House**
+
+- A black cat you adopt and name together, with needs that drift in real time: food, water,
+  energy, litter, fun and love.
+- Hands-on care: feeding, water, litter, petting, brushing, play and nails. Vet trips and baths
+  take both of you.
+- Gifts, a monthly diary in the cat's voice, trophies, outfits, and a shop paid for in cat coins.
+- Gentle reminders on your own phone, never at night.
+
+**Activities**
+
+- **The focus room**: a pixel-art room with a desk each.
+  - Going in turns on Do Not Disturb.
+  - Breaks put you on a beanbag, with the cat on your lap. There's a record player for a
+    Spotify jam link.
+  - Every full hour earns points, at a rate you both agree on. Hours you focus together count
+    double.
+  - Tap your **laptop** for a quiet screen with the timer, what you're focusing on (shared), your
+    next point, how they're doing, a today / this week / points scoreboard and a daily goal. It
+    keeps the screen on and dims when left alone.
+  - Optional background sounds, made on the phone and off until you pick one: fire and rain,
+    quiet rain, waves, and white, pink or brown noise.
+- **The points shop**: spend points on rewards your partner owes you. New rewards and price
+  changes need both of you to agree.
+- **The bounty board**: post a task with a points reward and a due date for the other one.
+
+**Our World**
+
+- **The Archive**: every time you met, logged as it happens or afterwards. Each entry holds:
+  - places, numbered in order, with Google search links
+  - what you did, and your firsts
+  - **where you ate**, each place scored 1–10 by both of you
+  - photos as polaroids with film-camera date stamps
+- **Memory Lane**: kept snaps hang in collections as strings of polaroids. Long-press a photo to
+  make it the cover or tick which collections it's in. Only whoever kept a photo can take it out.
+- **The record shelf**: every song, album and playlist you've sent each other.
+- **The atlas**: a map of Delhi with a pin for everywhere you've been.
+- **The constellation**: your dates as stars, brighter the longer you were together.
+
+**Settings and notifications**
+
+- Titles (your space's name, what you call each other, your roles), the shared mood list and the
+  focus points rate.
+- Push notifications for almost everything your partner does, each category with its own
+  switch, plus a test button.
+
+Without Firebase config the app runs in device-only mode on one phone.
 
 ## Technology stack
 
-| Area | Choice | In use now? |
-|---|---|---|
-| Language / UI | Kotlin, Jetpack Compose, Material 3 (heavily customised) | Yes |
-| Architecture | MVVM + Clean Architecture layering, feature packages | Yes |
-| DI | Hilt (KSP) | Yes |
-| Navigation | Navigation Compose with type-safe `@Serializable` routes | Yes |
-| Preferences | DataStore (Preferences) | Yes (device-only mode) |
-| Build | Gradle Kotlin DSL, version catalog, AGP 9 built-in Kotlin | Yes |
-| Offline / sync | Firestore on-device cache + queued writes | Yes |
-| Background | WorkManager | Planned (fallback sync) |
-| Images / widgets | Coil, Jetpack Glance | Planned |
-| Backend | Firebase, free Spark plan: Authentication (Google), Cloud Firestore + security rules | Yes |
-| Push | Firebase Cloud Messaging, sent by a free Cloudflare Worker | Planned |
+| Area | Choice |
+|---|---|
+| Language / UI | Kotlin, Jetpack Compose, Material 3 (heavily customised) |
+| Architecture | MVVM + Clean Architecture layering, feature packages |
+| DI | Hilt (KSP) |
+| Navigation | Navigation Compose with type-safe `@Serializable` routes |
+| Backend | Firebase, free Spark plan: Authentication (Google), Cloud Firestore + security rules |
+| Sign-in | Credential Manager with Google ID |
+| Offline / sync | Firestore on-device cache and queued writes |
+| Push | Firebase Cloud Messaging, sent by a free Cloudflare Worker ([`push-worker/`](push-worker)) |
+| Background | WorkManager (retrying push sends, pet reminders) |
+| Widget | Jetpack Glance |
+| Images | Decoded and compressed on the phone (ExifInterface for rotation), stored in Firestore |
+| Sound | Generated on the phone with `AudioTrack`; no sound files |
+| Preferences | DataStore (device-only mode), SharedPreferences for small per-phone settings |
+| Build | Gradle Kotlin DSL, version catalog, AGP 9 built-in Kotlin |
 
 Exact versions are in [`gradle/libs.versions.toml`](gradle/libs.versions.toml). Only libraries the
-code actually uses are declared; the planned ones are added in the milestone that needs them.
+code actually uses are declared.
 
 SDK levels: min 26 (Android 8.0), target 36, compile 37.2.
 
@@ -95,6 +140,7 @@ SDK levels: min 26 (Android 8.0), target 36, compile 37.2.
 - **JDK 17 or newer** for Gradle (Android Studio's bundled JDK works).
 - **Android SDK Platform 37.2** (Studio will offer to install it on first sync).
 - An Android phone or emulator running Android 8.0+.
+- **Node.js** and **Java**, only for the Firestore rules tests and the push Worker.
 
 ## Build and run
 
@@ -111,14 +157,23 @@ From a terminal:
 ./gradlew lintDebug              # Android lint
 ```
 
-After `testDebugUnitTest`, rendered screenshots of every screen (and the motif gallery) are
-written to `app/build/outputs/screenshots/`.
+After `testDebugUnitTest`, rendered screenshots of the screens are written to
+`app/build/outputs/screenshots/`.
 
 Backend config goes in your git-ignored `local.properties` (four Firebase values, plus the push
-Worker URL once it's deployed; see [docs/ARCHITECTURE.md § Configuration](docs/ARCHITECTURE.md#9-configuration)
-and [docs/NOTIFICATIONS_SETUP.md](docs/NOTIFICATIONS_SETUP.md)). Without it the app
-builds and runs in device-only mode. Firestore security rules live in `firebase/firestore.rules`;
-test them with `cd firebase && npm install && npm run test:rules` (needs Java).
+Worker URL; see [docs/ARCHITECTURE.md § Configuration](docs/ARCHITECTURE.md#9-configuration) and
+[docs/NOTIFICATIONS_SETUP.md](docs/NOTIFICATIONS_SETUP.md)). Without it the app builds and runs in
+device-only mode.
+
+Firestore security rules live in `firebase/firestore.rules`. Test them, then deploy them whenever
+they change:
+
+```bash
+cd firebase
+npm install
+npm run test:rules                                                        # needs Java
+npx firebase deploy --only firestore:rules --project choomhub-72344
+```
 
 Everything is designed to stay on free tiers with no card on file (see ADR-020).
 
@@ -133,5 +188,7 @@ Everything is designed to stay on free tiers with no card on file (see ADR-020).
 
 ## Licences
 
-Bundled fonts: Cormorant Garamond and Space Mono, both under the SIL Open Font License 1.1
-(texts in `app/src/main/assets/licenses/`).
+- Bundled fonts: Cormorant Garamond and Space Mono, both under the SIL Open Font License 1.1
+  (texts in `app/src/main/assets/licenses/`).
+- The atlas's map of Delhi is simplified from OpenStreetMap data, © OpenStreetMap contributors,
+  under the ODbL.
