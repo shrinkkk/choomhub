@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Where someone is with the focus room. */
 enum class FocusState(val wire: String) {
@@ -65,12 +66,14 @@ data class FocusTotals(
     val weekStart: LocalDate? = null,
     val dayMs: Long = 0,
     val day: LocalDate? = null,
-    /** Whole hours already turned into points. */
+    /** Whole hours already counted (the cat's coins go by these, whatever the points rate). */
     val pointHours: Int = 0,
     /** Focus time while the other one was focusing too. Counted as well as [totalMs], for the bonus. */
     val togetherMs: Long = 0,
-    /** Whole together-hours already turned into bonus points. */
-    val togetherHours: Int = 0,
+    /** How much of [totalMs] has been paid in points so far (whole slices; see [FocusRules.sliceMs]). */
+    val paidMs: Long = 0,
+    /** The same for [togetherMs] and its bonus points. */
+    val togetherPaidMs: Long = 0,
 ) {
     fun weekMsAt(today: LocalDate): Long = if (weekStart == FocusRules.weekStart(today)) weekMs else 0
 
@@ -98,7 +101,7 @@ data class FocusChange(
     val session: FocusSession,
     /** Your totals after this change (unchanged unless a focus stretch just ended). */
     val totals: FocusTotals,
-    /** Points to award yourself for newly completed hours (0 for none). */
+    /** Points to award yourself for newly completed slices of focus (0 for none). */
     val points: Int,
     /** Newly completed focus hours (what the cat's coins go by, whatever the points rate). */
     val hours: Int = points,
@@ -143,13 +146,30 @@ object FocusRules {
     /** A focus stretch this long without a break brings up the (optional) break nudge. */
     val NUDGE_AFTER_MS: Long = Duration.ofMinutes(50).toMillis()
 
+    /**
+     * Focus earns a point every [sliceMs]: an hour split into [rate] equal parts (at 3 a point,
+     * one every 20 minutes).
+     */
+    fun sliceMs(rate: Int): Long = HOUR / rate.coerceIn(1, MAX_RATE)
+
+    /** "20 minutes", "an hour", "about 9 minutes" */
+    private fun everyText(rate: Int): String {
+        val minutes = 60.0 / rate
+        val whole = minutes.roundToInt()
+        return when {
+            rate == 1 -> "full hour"
+            minutes == whole.toDouble() -> "$whole minutes"
+            else -> "$whole minutes or so"
+        }
+    }
+
     /** How together time pays, in words for Settings. */
     fun rateRules(rate: Int): List<String> = if (rate == 0) {
         listOf("Focus hours don't earn points right now.", "Hours still count on the scoreboard, and for the cat's coins.")
     } else {
         listOf(
-            "Every full hour in the focus room earns $rate point${if (rate == 1) "" else "s"}.",
-            "Hours add up across sessions and breaks; only time at the desk counts.",
+            "Every ${everyText(rate)} in the focus room earns a point ($rate an hour).",
+            "Time adds up across sessions and breaks; only time at the desk counts.",
             "Together time: while you're both at your desks, it counts double, ${rate * 2} points an hour.",
             "Points land when you take a break or leave the room.",
         )
@@ -207,10 +227,21 @@ object FocusRules {
         return totals.togetherMs + togetherMs(end - stretch, end, partner, now).coerceIn(0, stretch)
     }
 
-    fun toNextBonusMs(togetherSoFarMs: Long): Long = HOUR - togetherSoFarMs % HOUR
+    fun toNextBonusMs(togetherSoFarMs: Long, totals: FocusTotals, rate: Int): Long =
+        toNext(togetherSoFarMs, totals.togetherPaidMs, rate)
 
-    /** How far through the hour to your next point you are (0..1). */
-    fun pointProgress(toNextPointMs: Long): Float = (1f - toNextPointMs.toFloat() / HOUR).coerceIn(0f, 1f)
+    /** How far through the slice to your next point you are (0..1); by the hour while points are off. */
+    fun pointProgress(toNextPointMs: Long, rate: Int): Float {
+        val slice = if (rate > 0) sliceMs(rate) else HOUR
+        return (1f - toNextPointMs.toFloat() / slice).coerceIn(0f, 1f)
+    }
+
+    /** Focus still needed (from [doneMs], with [paidMs] of it paid) for the next point; by the hour while points are off. */
+    private fun toNext(doneMs: Long, paidMs: Long, rate: Int): Long {
+        if (rate <= 0) return HOUR - doneMs % HOUR
+        val slice = sliceMs(rate)
+        return slice - Math.floorMod(doneMs - paidMs, slice)
+    }
 
     /** Breaks so far this session, including one in progress. */
     fun breakTotalMs(s: FocusSession, now: Instant): Long {
@@ -226,11 +257,20 @@ object FocusRules {
     fun summary(s: FocusSession, totals: FocusTotals, now: Instant, rate: Int = DEFAULT_RATE): SessionSummary {
         val total = totals.totalMs + stretchMs(s, now)
         val start = s.startTotalMs.coerceAtMost(total)
+        val points = if (rate <= 0) {
+            0
+        } else {
+            // Slices sit on the same grid as what's been paid; the session's first one starts
+            // from wherever the grid was when you came in.
+            val slice = sliceMs(rate)
+            val first = start - Math.floorMod(start - totals.paidMs, slice)
+            ((total - first) / slice).toInt()
+        }
         return SessionSummary(
             focusMs = sessionMs(s, now),
             breakMs = breakTotalMs(s, now),
-            points = (total / HOUR - start / HOUR).toInt() * rate,
-            toNextPointMs = HOUR - total % HOUR,
+            points = points,
+            toNextPointMs = toNext(total, totals.paidMs, rate),
         )
     }
 
@@ -294,8 +334,8 @@ object FocusRules {
     }
 
     /**
-     * Adds a finished stretch (ending [now]) to the totals and works out the points: [FocusContext.rate]
-     * per newly completed hour, and the same again per completed hour of together time.
+     * Adds a finished stretch (ending [now]) to the totals and works out the points: one per
+     * newly completed slice of focus ([sliceMs]), and one more per slice of together time.
      */
     private fun bank(totals: FocusTotals, s: FocusSession, ms: Long, now: Instant, today: LocalDate, ctx: FocusContext): FocusChange {
         if (ms <= 0) return FocusChange(s, totals, 0, 0)
@@ -311,15 +351,27 @@ object FocusRules {
             day = today,
             togetherMs = totals.togetherMs + together,
         )
-        val due = ((next.totalMs / HOUR).toInt() - next.pointHours).coerceIn(0, 10)
-        val dueTogether = ((next.togetherMs / HOUR).toInt() - next.togetherHours).coerceIn(0, 10)
+        val hours = ((next.totalMs / HOUR).toInt() - next.pointHours).coerceIn(0, 10)
         val rate = ctx.rate.coerceIn(0, MAX_RATE)
+        val (paid, points) = pay(next.totalMs, totals.paidMs, rate)
+        val (togetherPaid, bonus) = pay(next.togetherMs, totals.togetherPaidMs, rate)
         return FocusChange(
             s,
-            next.copy(pointHours = next.pointHours + due, togetherHours = next.togetherHours + dueTogether),
-            points = rate * (due + dueTogether),
-            hours = due,
+            next.copy(pointHours = next.pointHours + hours, paidMs = paid, togetherPaidMs = togetherPaid),
+            points = points + bonus,
+            hours = hours,
         )
+    }
+
+    /**
+     * Pays the whole slices of [doneMs] not yet paid: the new paid mark and the points. At most
+     * ten hours' worth at once; with points off, the time is marked paid so it doesn't pile up.
+     */
+    private fun pay(doneMs: Long, paidMs: Long, rate: Int): Pair<Long, Int> {
+        if (rate <= 0) return maxOf(doneMs, paidMs) to 0
+        val slice = sliceMs(rate)
+        val slices = ((doneMs - paidMs).coerceAtLeast(0) / slice).toInt().coerceAtMost(10 * rate)
+        return paidMs + slices * slice to slices
     }
 
     /** "1:02:33" */

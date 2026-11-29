@@ -3,6 +3,7 @@ package com.choomhub.app.feature.focus
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.core.content.edit
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.choomhub.app.core.common.SecondTicker
@@ -109,6 +110,7 @@ class FocusRoomViewModel @Inject constructor(
     private val dnd: DoNotDisturb,
     private val clock: Clock,
     @ApplicationContext private val context: Context,
+    private val saved: SavedStateHandle,
 ) : ViewModel() {
 
     private val laptopSettings = combine(prefs.goalHours, prefs.breakNudge) { goal, nudge -> goal to nudge }
@@ -160,17 +162,33 @@ class FocusRoomViewModel @Inject constructor(
     /** The break end you've already dealt with in the app (so its pop-up doesn't come back). */
     val dismissedBreakEnd = MutableStateFlow<Instant?>(null)
 
+    /** Leaving from here (rather than from the notification). */
+    private var leaving = false
+
+    private val _leftElsewhere = MutableStateFlow(false)
+
+    /** You left from the notification while the room was open: the screen closes too. */
+    val leftElsewhere: StateFlow<Boolean> = _leftElsewhere
+
     init {
-        // Coming in: start focusing (unless you're already in, e.g. back from a break).
+        // Coming in: start focusing (unless you're already in, e.g. back from a break). If this
+        // screen is only being restored (the app was closed in the background) after you left
+        // from the notification, it closes instead of sitting you back down.
         viewModelScope.launch {
             val me = repository.observeRoom().first().me
-            if (me.state == FocusState.Away) controller.enter() else controller.sync(me)
+            when {
+                me.state != FocusState.Away -> controller.sync(me)
+                saved.get<Boolean>(KEY_CAME_IN) == true -> _leftElsewhere.value = true
+                else -> controller.enter()
+            }
+            saved[KEY_CAME_IN] = true
         }
         // The laptop shuts when you get up, and opens as you sit down if you asked it to (or
         // after a break you took from it).
         viewModelScope.launch {
             var last: FocusState? = null
             repository.observeRoom().map { it.me.state }.distinctUntilChanged().collect { now ->
+                if (now == FocusState.Away && last != null && last != FocusState.Away && !leaving) _leftElsewhere.value = true
                 when {
                     now != FocusState.Focusing -> _laptopOpen.value = false
                     last == FocusState.OnBreak && backToLaptop -> _laptopOpen.value = true
@@ -237,6 +255,7 @@ class FocusRoomViewModel @Inject constructor(
     }
 
     fun leave(then: () -> Unit) = viewModelScope.launch {
+        leaving = true
         sound.stop()
         controller.leave()
         then()
@@ -269,5 +288,6 @@ class FocusRoomViewModel @Inject constructor(
 
     private companion object {
         const val KEY_ASKED_DND = "dnd_asked"
+        const val KEY_CAME_IN = "came_in"
     }
 }

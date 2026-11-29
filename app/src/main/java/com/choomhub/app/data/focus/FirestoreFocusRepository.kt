@@ -34,7 +34,7 @@ import javax.inject.Inject
 
 /**
  * couples/{id}/focus/{uid}        { state, bankedMs, focusSince, breakEndsAt, focusingOn?, updatedAt }
- * couples/{id}/focusTotals/{uid}  { totalMs, weekMs, weekStart ("2026-11-23"), dayMs, day ("2026-11-29"), pointHours, togetherMs, togetherHours }
+ * couples/{id}/focusTotals/{uid}  { totalMs, weekMs, weekStart ("2026-11-23"), dayMs, day ("2026-11-29"), pointHours, togetherMs, paidMs, togetherPaidMs }
  * couples/{id}/shared/focusRate   { rate, proposed?, proposedBy?, at }  points per focus hour, agreed by both
  * couples/{id}/shared/jam         { url, by, at }
  * couples/{id}/shared/cat         { activity, since, by }  where the cat went when last tapped
@@ -122,7 +122,8 @@ class FirestoreFocusRepository @Inject constructor(
                 "day" to t.day?.toString(),
                 "pointHours" to t.pointHours,
                 "togetherMs" to t.togetherMs,
-                "togetherHours" to t.togetherHours,
+                "paidMs" to t.paidMs,
+                "togetherPaidMs" to t.togetherPaidMs,
             ),
         )
         if (change.points > 0) {
@@ -191,6 +192,8 @@ class FirestoreFocusRepository @Inject constructor(
     }
 
     companion object {
+        private const val HOUR_MS = 3_600_000L
+
         fun sessionFrom(doc: DocumentSnapshot?): FocusSession {
             if (doc == null || !doc.exists()) return FocusSession()
             return FocusSession(
@@ -220,15 +223,18 @@ class FirestoreFocusRepository @Inject constructor(
 
         fun totalsFrom(doc: DocumentSnapshot?): FocusTotals {
             if (doc == null || !doc.exists()) return FocusTotals()
+            val pointHours = doc.getLong("pointHours")?.toInt() ?: 0
             return FocusTotals(
                 totalMs = doc.getLong("totalMs") ?: 0,
                 weekMs = doc.getLong("weekMs") ?: 0,
                 weekStart = doc.getString("weekStart")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 dayMs = doc.getLong("dayMs") ?: 0,
                 day = doc.getString("day")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-                pointHours = doc.getLong("pointHours")?.toInt() ?: 0,
+                pointHours = pointHours,
                 togetherMs = doc.getLong("togetherMs") ?: 0,
-                togetherHours = doc.getLong("togetherHours")?.toInt() ?: 0,
+                // Totals from before points came in slices only kept whole hours paid.
+                paidMs = doc.getLong("paidMs") ?: (pointHours * HOUR_MS),
+                togetherPaidMs = doc.getLong("togetherPaidMs") ?: ((doc.getLong("togetherHours") ?: 0) * HOUR_MS),
             )
         }
     }

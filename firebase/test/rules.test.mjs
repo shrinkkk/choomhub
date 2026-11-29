@@ -464,6 +464,19 @@ describe('focus room', () => {
     await assertFails(wrong.commit());
     // Together hours can't outrun together time.
     await assertFails(setDoc(doc(fa, 'couples/c1/focusTotals/alice'), { totalMs: 7300000, weekMs: 7300000, weekStart: '2026-11-23', pointHours: 2, togetherMs: 3650000, togetherHours: 2 }));
+
+    // Slices: at 3 an hour, a point for each 20 minutes paid off (the paid mark moves on by 20).
+    const slice = (paidMs, amount, id) => {
+      const w = writeBatch(fa);
+      w.set(doc(fa, 'couples/c1/focusTotals/alice'), { totalMs: 4900000, weekMs: 4900000, weekStart: '2026-11-23', pointHours: 1, togetherMs: 3650000, paidMs, togetherPaidMs: 3600000 });
+      w.set(doc(fa, `couples/c1/points/${id}`), { from: 'alice', to: 'alice', amount, reason: 'focus hours', at: serverTimestamp() });
+      return w.commit();
+    };
+    await assertFails(slice(4800000, 2, 's1'));
+    await assertFails(slice(5000000, 2, 's2')); // can't be paid past the time focused
+    await assertSucceeds(slice(4800000, 1, 's3'));
+    // The paid mark never goes back.
+    await assertFails(setDoc(doc(fa, 'couples/c1/focusTotals/alice'), { totalMs: 4900000, weekMs: 4900000, weekStart: '2026-11-23', pointHours: 1, togetherMs: 3650000, paidMs: 3600000, togetherPaidMs: 3600000 }));
   });
 
   test('bounties: posted for the other, claimed by them, paid (in points) by the poster', async () => {

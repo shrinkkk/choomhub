@@ -18,7 +18,7 @@ data class LaptopUi(
     val clock: String = "",
     val focusingOn: String? = null,
     val sessionMs: Long = 0,
-    /** "36 min to your next point", and how far through that hour you are (0..1). */
+    /** "16 min to your next point", and how far through that stretch you are (0..1). */
     val nextPoint: String = "",
     val pointProgress: Float = 0f,
     val partnerName: String = "them",
@@ -65,7 +65,7 @@ internal fun laptopUi(
         focusingOn = me.focusingOn,
         sessionMs = FocusRules.sessionMs(me, now),
         nextPoint = if (pointsOn) "$next to your next point" else "$next to your next hour",
-        pointProgress = FocusRules.pointProgress(summary.toNextPointMs),
+        pointProgress = FocusRules.pointProgress(summary.toNextPointMs, room.rate.rate),
         partnerName = name,
         partnerState = them.state,
         partnerLine = when (them.state) {
@@ -80,7 +80,7 @@ internal fun laptopUi(
         togetherLine = if (!bothFocusing) {
             null
         } else if (pointsOn) {
-            "together ${span(together)} · bonus at ${together / HOUR + 1}h"
+            "together ${span(together)} · bonus point in ${span(FocusRules.toNextBonusMs(together, room.myTotals, room.rate.rate))}"
         } else {
             "together ${span(together)}"
         },

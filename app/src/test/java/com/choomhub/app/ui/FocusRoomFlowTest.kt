@@ -294,6 +294,17 @@ class FocusRoomFlowTest {
     }
 
     @Test
+    fun leavingFromTheNotificationClosesTheRoomToo() {
+        enterRoom()
+        composeRule.onNodeWithTag("screen_focus_room").assertIsDisplayed()
+        // The notification's Leave button works on the data directly, not through this screen.
+        focus.room.update { it.copy(me = FocusSession()) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("screen_focus_room").assertDoesNotExist()
+        composeRule.onNodeWithTag("screen_activities").assertIsDisplayed()
+    }
+
+    @Test
     fun leavingShowsTheSessionThenEmptiesYourDesk() {
         enterRoom()
         composeRule.onNodeWithTag("focus_leave").performClick()

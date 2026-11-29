@@ -84,9 +84,11 @@ class FocusRulesTest {
         val totals = FocusTotals(totalMs = mins(100), togetherMs = mins(50))
         val now = t0.plusSeconds(1800)
         assertEquals(mins(70), FocusRules.togetherSoFarMs(me, totals, them, now))
-        assertEquals(mins(50), FocusRules.toNextBonusMs(mins(70)))
+        assertEquals(mins(50), FocusRules.toNextBonusMs(mins(70), totals, rate = 1))
+        assertEquals(mins(10), FocusRules.toNextBonusMs(mins(70), totals, rate = 3))
         assertEquals(mins(50), FocusRules.togetherSoFarMs(FocusSession(), totals, them, now))
-        assertEquals(0.25f, FocusRules.pointProgress(mins(45)), 0.001f)
+        assertEquals(0.25f, FocusRules.pointProgress(mins(45), rate = 1), 0.001f)
+        assertEquals(0.25f, FocusRules.pointProgress(mins(15), rate = 3), 0.001f)
     }
 
     @Test
@@ -102,6 +104,36 @@ class FocusRulesTest {
     }
 
     @Test
+    fun atThreeAnHourAPointComesEveryTwentyMinutes() {
+        val ctx = FocusContext(rate = 3)
+        val s = FocusSession(FocusState.Focusing, 0, t0, startTotalMs = 0)
+        // 50 minutes, then a break: two points, 40 minutes paid, 10 to the next.
+        val first = FocusRules.startBreak(s, FocusTotals(), 5, t0.plusSeconds(50 * 60), wed, ctx)
+        assertEquals(2, first.points)
+        assertEquals(mins(40), first.totals.paidMs)
+        val back = FocusSession(FocusState.Focusing, mins(50), t0.plusSeconds(55 * 60), startTotalMs = 0)
+        val atStart = FocusRules.summary(back, first.totals, t0.plusSeconds(55 * 60), rate = 3)
+        assertEquals(2, atStart.points)
+        assertEquals(mins(10), atStart.toNextPointMs)
+        // 15 more minutes: 65 in all is three points this session, 15 minutes to the fourth.
+        val later = FocusRules.summary(back, first.totals, t0.plusSeconds(70 * 60), rate = 3)
+        assertEquals(3, later.points)
+        assertEquals(mins(15), later.toNextPointMs)
+        val left = FocusRules.leave(back, first.totals, t0.plusSeconds(70 * 60), wed, ctx)
+        assertEquals(1, left.points)
+        assertEquals(mins(60), left.totals.paidMs)
+        assertEquals(1, left.totals.pointHours) // a full hour for the cat's coins
+        assertEquals(1, left.hours)
+    }
+
+    @Test
+    fun theRateIsExplainedInSlices() {
+        assertEquals("Every 20 minutes in the focus room earns a point (3 an hour).", FocusRules.rateRules(3).first())
+        assertEquals("Every full hour in the focus room earns a point (1 an hour).", FocusRules.rateRules(1).first())
+        assertEquals("Every 9 minutes or so in the focus room earns a point (7 an hour).", FocusRules.rateRules(7).first())
+    }
+
+    @Test
     fun theAgreedRateSetsThePointsAndZeroTurnsThemOff() {
         val s = FocusSession(FocusState.Focusing, 0, t0)
         val three = FocusRules.leave(s, FocusTotals(), t0.plusSeconds(2 * 3600), wed, FocusContext(rate = 3))
@@ -110,7 +142,8 @@ class FocusRulesTest {
         val off = FocusRules.leave(s, FocusTotals(), t0.plusSeconds(2 * 3600), wed, FocusContext(rate = 0))
         assertEquals(0, off.points)
         assertEquals(2, off.hours) // the cat's coins still come
-        assertEquals(2, off.totals.pointHours) // and the hours don't pile up for later
+        assertEquals(2, off.totals.pointHours)
+        assertEquals(mins(120), off.totals.paidMs) // and the time doesn't pile up for later
     }
 
     @Test
@@ -125,10 +158,10 @@ class FocusRulesTest {
         val end = t0.plusSeconds(2 * 3600)
         assertEquals(mins(75), FocusRules.togetherMs(t0.toEpochMilli(), end.toEpochMilli(), them, end))
         val left = FocusRules.leave(me, FocusTotals(togetherMs = mins(20)), end, wed, FocusContext(rate = 2, partner = them))
-        // Two hours at 2, plus one completed together hour (20 + 75 min) at 2 more.
+        // Two hours at 2 (a point each half hour), plus three half hours of together time (20 + 75 min).
         assertEquals(mins(95), left.totals.togetherMs)
-        assertEquals(1, left.totals.togetherHours)
-        assertEquals(2 * 2 + 2, left.points)
+        assertEquals(mins(90), left.totals.togetherPaidMs)
+        assertEquals(4 + 3, left.points)
         // Your finished stretch is kept for their phone to see.
         assertEquals(listOf(t0.toEpochMilli()..end.toEpochMilli()), left.session.recent)
         assertEquals(FocusState.Away, left.session.state)
@@ -244,7 +277,7 @@ class FocusRulesTest {
         // 30 banked + 50 now = 80 minutes: the next point is 40 minutes off.
         assertEquals("40 min to your next point", ui.nextPoint)
         assertEquals("Wren is focusing too · 0:40:00", ui.partnerLine)
-        assertEquals("together 40 min · bonus at 1h", ui.togetherLine)
+        assertEquals("together 40 min · bonus point in 20 min", ui.togetherLine)
         assertEquals(listOf("1.3h", "1.7h"), ui.scores[0].let { listOf(it.mine, it.theirs) })
         assertEquals(listOf("2", "3"), ui.scores[2].let { listOf(it.mine, it.theirs) })
         assertEquals("today's goal · 1.3h / 3h", ui.goalLine)

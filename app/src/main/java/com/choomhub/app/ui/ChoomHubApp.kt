@@ -170,7 +170,11 @@ private fun MainScaffold(navController: NavHostController = rememberNavControlle
             )
             bountyBoardScreen(contentPadding = padding, onBack = { navController.popBackStack() })
             pointsShopScreen(contentPadding = padding, onBack = { navController.popBackStack() })
-            focusRoomScreen(contentPadding = padding, onLeft = { navController.popBackStack() })
+            focusRoomScreen(
+                contentPadding = padding,
+                // Only ever closes the room itself (leaving can be noticed twice: here and from the notification).
+                onLeft = { if (navController.currentDestination?.hasRoute<FocusRoomRoute>() == true) navController.popBackStack() },
+            )
             val editMeetup: (String) -> Unit = { id -> navController.navigate(MeetupRoute(id)) { launchSingleTop = true } }
             val openMeetup: (String) -> Unit = { id -> navController.navigate(MeetupViewRoute(id)) { launchSingleTop = true } }
             val back: () -> Unit = { navController.popBackStack() }
@@ -195,13 +199,14 @@ private fun MainScaffold(navController: NavHostController = rememberNavControlle
 }
 
 /**
- * Standard bottom-nav behaviour: one copy of each tab on the back stack,
- * tab state saved and restored, back from any tab returns to Home.
+ * Bottom-nav behaviour: one copy of each tab on the back stack, and back from any tab returns
+ * to Home. A tab always opens on its own first page: whatever was open further in (a meetup
+ * being edited, the cat's diary) is closed on the way, not kept for next time. (Edits there are
+ * saved as you go, so nothing is lost.)
  */
 private fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
     navigate(destination.route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
+        popUpTo(graph.findStartDestination().id)
         launchSingleTop = true
-        restoreState = true
     }
 }
