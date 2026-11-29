@@ -777,6 +777,18 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
       }
 
+      // What you call your space (the title on Home): either of you can rename it, or clear it
+      // back to the default.
+      match /shared/space {
+        allow read: if isMember(coupleId);
+        allow create, update: if isMember(coupleId)
+          && request.resource.data.keys().hasOnly(['name', 'updatedBy', 'updatedAt'])
+          && (request.resource.data.get('name', null) == null
+              || (request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 20))
+          && request.resource.data.updatedBy == self()
+          && request.resource.data.updatedAt == request.time;
+      }
+
       match /shared/meetup {
         allow read: if isMember(coupleId);
         allow create, update: if isMember(coupleId)

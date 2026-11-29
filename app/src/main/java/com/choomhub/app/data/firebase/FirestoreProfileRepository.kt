@@ -9,6 +9,7 @@ import com.choomhub.app.domain.repository.ProfileRepository
 import com.choomhub.app.domain.repository.SpaceRepository
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -69,6 +70,24 @@ class FirestoreProfileRepository @Inject constructor(
         // Not awaited: Firestore applies it locally at once and syncs when online.
         namesDoc(coupleId, me).set(mapOf(FIELD to name, "updatedAt" to FieldValue.serverTimestamp()))
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeSpaceName(): Flow<String?> = spaceRepository.observeSpace().flatMapLatest { space ->
+        val coupleId = space.coupleIdOrNull ?: return@flatMapLatest flowOf(null)
+        spaceDoc(coupleId).observe().map { it?.getString("name") }
+    }.distinctUntilChanged()
+
+    override suspend fun setSpaceName(name: String?) {
+        val space = spaceRepository.observeSpace().first()
+        val coupleId = space.coupleIdOrNull ?: return
+        val me = space.memberIdOrNull ?: return
+        // Not awaited: Firestore applies it locally at once and syncs when online.
+        spaceDoc(coupleId).set(mapOf("name" to (name ?: FieldValue.delete()), "updatedBy" to me, "updatedAt" to FieldValue.serverTimestamp()), SetOptions.merge())
+    }
+
+    /** couples/{id}/shared/space { name?, updatedBy, updatedAt }: what you call your space. */
+    private fun spaceDoc(coupleId: String) =
+        db.collection(FirebaseSpaceRepository.COUPLES).document(coupleId).collection("shared").document("space")
 
     private fun rolesDoc(coupleId: String) =
         db.collection(FirebaseSpaceRepository.COUPLES).document(coupleId).collection("shared").document("roles")

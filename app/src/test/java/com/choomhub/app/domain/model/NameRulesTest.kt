@@ -30,4 +30,16 @@ class NameRulesTest {
         assert(CoupleNames(partnerName = "Wren", myName = null).needsOnboarding)
         assert(!CoupleNames(partnerName = "Wren", myName = null, myRole = PointsRole.GoodBoy).needsOnboarding)
     }
+
+    @Test
+    fun ourSpaceIsChoomHubUntilItsNamed() {
+        assertEquals("ChoomHub", SpaceNameRules.shown(null))
+        assertEquals("ChoomHub", SpaceNameRules.shown("   "))
+        assertEquals("The Den", SpaceNameRules.shown(" The   Den "))
+        assertEquals("The Den", SpaceNameRules.clean("  The   Den "))
+        // Empty, or the default itself, isn't kept: it's just the default again.
+        assertEquals(null, SpaceNameRules.clean("   "))
+        assertEquals(null, SpaceNameRules.clean("ChoomHub"))
+        assertEquals(20, SpaceNameRules.clean("x".repeat(30))!!.length)
+    }
 }

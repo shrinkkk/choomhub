@@ -1,5 +1,7 @@
 package com.choomhub.app.ui
 
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -113,6 +115,8 @@ class NamingFlowTest {
 
         assertEquals("Wren", fake.names.value.partnerName)
         assertEquals(PointsRole.GoodBoy, fake.names.value.myRole)
+        // Home swaps in once setup's done; wait for it rather than racing it.
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("screen_home").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag("screen_home").assertIsDisplayed()
         composeRule.onNodeWithText("WREN").assertIsDisplayed()
     }
@@ -132,5 +136,35 @@ class NamingFlowTest {
 
         assertEquals("Little Crow", fake.names.value.partnerName)
         composeRule.onNodeWithText("Little Crow").assertIsDisplayed()
+    }
+
+    @Test
+    fun ourSpaceIsNamedFromSettingsAndTitlesHome() {
+        fake.names.value = fake.names.value.copy(partnerName = "Wren", myRole = PointsRole.GoodGirl)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_title", useUnmergedTree = true).assertTextEquals("ChoomHub")
+
+        composeRule.onNodeWithTag(TopLevelDestination.Settings.testTag).performClick()
+        composeRule.onNodeWithTag("settings_space_name").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_space_name").performClick()
+        composeRule.onNodeWithTag("space_rename_field").performTextClearance()
+        composeRule.onNodeWithTag("space_rename_field").performTextInput("  The   Den ")
+        composeRule.onNodeWithTag("space_rename_save").performClick()
+        composeRule.waitForIdle()
+        assertEquals("The Den", fake.spaceName.value)
+
+        // Too long: says so, keeps what was there.
+        composeRule.onNodeWithTag("settings_space_name").performClick()
+        composeRule.onNodeWithTag("space_rename_field").performTextClearance()
+        composeRule.onNodeWithTag("space_rename_field").performTextInput("a name that is far too long")
+        composeRule.onNodeWithTag("space_rename_save").performClick()
+        composeRule.onNodeWithText("Keep it under 21 characters.").assertExists()
+        assertEquals("The Den", fake.spaceName.value)
+
+        // Their phone renames it too: Home follows.
+        fake.spaceName.value = "Our Corner"
+        composeRule.onNodeWithTag(TopLevelDestination.Home.testTag).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_title", useUnmergedTree = true).assertTextEquals("Our Corner")
     }
 }

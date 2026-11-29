@@ -157,6 +157,23 @@ object SnapRules {
     fun deletesForGood(snap: SnapInfo, collectionId: String, recent: List<SnapInfo>): Boolean =
         (snap.collections - collectionId).isEmpty() && !isCurrent(snap, recent)
 
+    /**
+     * Ticking [chosen] collections for [snap]: the ones to keep it in now, and the ones to take it
+     * out of (only those you put it in: the others stay, whatever's ticked).
+     */
+    fun keptChange(snap: SnapInfo, chosen: Set<String>): Pair<List<String>, List<String>> =
+        (chosen - snap.collections.toSet()).toList() to snap.collections.filter { it !in chosen && snap.canRemoveFrom(it) }
+
+    /** Where [snap] ends up after ticking [chosen] (see [keptChange]). */
+    fun keptAfter(snap: SnapInfo, chosen: Set<String>): List<String> {
+        val (add, remove) = keptChange(snap, chosen)
+        return snap.collections - remove.toSet() + add
+    }
+
+    /** Ticking [chosen] leaves [snap] in no collection and it isn't anyone's current snap: it goes for good. */
+    fun deletesForGood(snap: SnapInfo, chosen: Set<String>, recent: List<SnapInfo>): Boolean =
+        keptAfter(snap, chosen).isEmpty() && !isCurrent(snap, recent)
+
     /** The snap shown on top of a collection's stack: its chosen cover if it's still in there, else the newest. */
     fun coverOf(collection: SnapCollection, snaps: List<SnapInfo>): SnapInfo? =
         snaps.firstOrNull { it.id == collection.cover } ?: snaps.maxByOrNull { it.sentAt ?: Instant.MAX }

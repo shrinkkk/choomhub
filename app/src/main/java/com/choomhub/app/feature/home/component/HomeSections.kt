@@ -49,11 +49,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.choomhub.app.R
 import com.choomhub.app.core.common.TimeLabels
 import com.choomhub.app.core.designsystem.component.AvatarPlaceholder
 import com.choomhub.app.core.designsystem.component.CardTone
@@ -80,6 +78,7 @@ private val PolaroidInkFaint = Color(0xFF6E6470)
 
 @Composable
 internal fun HomeHeader(
+    title: String,
     dateLabel: String,
     greeting: String,
     viewerName: String?,
@@ -91,13 +90,8 @@ internal fun HomeHeader(
         Column(Modifier.weight(1f)) {
             Text(dateLabel.uppercase(), style = ChoomHubTextStyles.Eyebrow, color = colors.textSecondary)
             Spacer(Modifier.height(ChoomHubTheme.spacing.xs))
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall,
-                color = colors.textMain,
-                maxLines = 1,
-                softWrap = false,
-            )
+            // What the two of you call your space (ChoomHub until you name it); a long name shrinks to fit.
+            OneLineText(title, style = MaterialTheme.typography.displaySmall, color = colors.textMain, modifier = Modifier.testTag("home_title"))
             Text(
                 text = if (viewerName != null) "$greeting, $viewerName." else "$greeting.",
                 style = ChoomHubTextStyles.Handwritten,

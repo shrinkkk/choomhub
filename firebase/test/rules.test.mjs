@@ -513,6 +513,20 @@ describe('focus room', () => {
     await assertSucceeds(deleteDoc(ref('alice')));
   });
 
+  test('our space: either of you names it, up to twenty characters, or clears it', async () => {
+    const space = (uid) => doc(db(uid), 'couples/c1/shared/space');
+    await assertSucceeds(setDoc(space('alice'), { name: 'The Den', updatedBy: 'alice', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertSucceeds(setDoc(space('bob'), { name: 'Our Corner', updatedBy: 'bob', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertSucceeds(getDoc(space('alice')));
+    await assertSucceeds(setDoc(space('alice'), { name: deleteField(), updatedBy: 'alice', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertFails(setDoc(space('bob'), { name: 'x'.repeat(21), updatedBy: 'bob', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertFails(setDoc(space('bob'), { name: '', updatedBy: 'bob', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertFails(setDoc(space('bob'), { name: 'Ours', updatedBy: 'alice', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertFails(setDoc(space('bob'), { name: 'Ours', colour: 'red', updatedBy: 'bob', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertFails(setDoc(space('mallory'), { name: 'Mine', updatedBy: 'mallory', updatedAt: serverTimestamp() }, { merge: true }));
+    await assertFails(getDoc(space('mallory')));
+  });
+
   test('meetups: places keep the address they were found at', async () => {
     const ref = (uid) => doc(db(uid), 'couples/c1/meetups/m2');
     await assertSucceeds(setDoc(ref('alice'), { date: '2026-11-28', live: false, did: [], photos: [], thumbs: {}, by: 'alice', createdAt: serverTimestamp(), updatedBy: 'alice', updatedAt: serverTimestamp() }));

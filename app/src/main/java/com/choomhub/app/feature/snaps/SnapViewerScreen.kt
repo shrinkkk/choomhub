@@ -1,5 +1,8 @@
 package com.choomhub.app.feature.snaps
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import com.choomhub.app.core.designsystem.icon.InkIcons
 import com.choomhub.app.core.designsystem.component.ScrollingPage
 import com.choomhub.app.core.designsystem.component.OneLineText
 import android.text.format.DateFormat
@@ -234,7 +237,7 @@ internal fun KeepPicker(
             }
             if (locked.isNotEmpty()) {
                 Spacer(Modifier.height(spacing.sm))
-                Text("🔒 $partner kept it there, so only $partner can take it out.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint)
+                LockedNote(partner)
             }
         }
         Spacer(Modifier.height(spacing.lg))
@@ -269,11 +272,29 @@ private fun CollectionChip(collection: SnapCollection, selected: Boolean, locked
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("collection_${collection.name}"),
     ) {
-        Text(
-            (if (locked) "🔒 " else if (selected) "✓ " else "") + collection.name,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (selected) colors.pink else colors.textSecondary,
-        )
+        val tint = if (selected) colors.pink else colors.textSecondary
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (locked) {
+                Icon(InkIcons.Padlock, contentDescription = "Only they can take it out", tint = tint, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                (if (!locked && selected) "✓ " else "") + collection.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = tint,
+            )
+        }
+    }
+}
+
+/** Under a list of collections: the padlocked ones are theirs to take it out of, not yours. */
+@Composable
+internal fun LockedNote(partner: String, modifier: Modifier = Modifier) {
+    val colors = ChoomHubTheme.colors
+    Row(modifier, verticalAlignment = Alignment.Top) {
+        Icon(InkIcons.Padlock, contentDescription = null, tint = colors.textFaint, modifier = Modifier.padding(top = 1.dp).size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("$partner kept it there, so only $partner can take it out.", style = MaterialTheme.typography.bodySmall, color = colors.textFaint)
     }
 }
 

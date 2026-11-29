@@ -1,5 +1,8 @@
 package com.choomhub.app.feature.settings
 
+import kotlinx.coroutines.flow.map
+import com.choomhub.app.domain.model.tidied
+import com.choomhub.app.domain.model.SpaceNameRules
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.choomhub.app.domain.model.CoupleNames
@@ -108,6 +111,23 @@ class SettingsViewModel @Inject constructor(
 
     val names: StateFlow<CoupleNames> = profileRepository.observeNames()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoupleNames(partnerName = null, myName = null))
+
+    /** What you call your space, as Home shows it (the default until it's named). */
+    val spaceName: StateFlow<String> = profileRepository.observeSpaceName()
+        .map(SpaceNameRules::shown)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SpaceNameRules.DEFAULT)
+
+    /**
+     * Names your space for both of you; an empty name goes back to the default. Returns an error
+     * to show, or null when it's saved.
+     */
+    fun renameSpace(input: String): String? {
+        if (input.tidied().length > SpaceNameRules.MAX_LENGTH) return "Keep it under ${SpaceNameRules.MAX_LENGTH + 1} characters."
+        val name = SpaceNameRules.clean(input)
+        if (SpaceNameRules.shown(name) == spaceName.value) return null
+        viewModelScope.launch { profileRepository.setSpaceName(name) }
+        return null
+    }
 
     /**
      * Renames your partner. Returns an error message to show, or null if the

@@ -164,6 +164,20 @@ object PointIcons {
     }
 }
 
+/** Small marks drawn in the same ink line as the rest of the app's icons. */
+object InkIcons {
+    /** A padlock: something only the other one can change. */
+    val Padlock: ImageVector by lazy {
+        lineIcon("Padlock", width = 1.8f) {
+            moveTo(8.5f, 11f); lineTo(8.5f, 8f)
+            arcTo(3.5f, 3.5f, 0f, false, true, 15.5f, 8f)
+            lineTo(15.5f, 11f)
+            moveTo(6f, 11f); lineTo(18f, 11f); lineTo(18f, 20f); lineTo(6f, 20f); close()
+            moveTo(12f, 14.5f); lineTo(12f, 16.5f)
+        }
+    }
+}
+
 private fun lineIcon(name: String, width: Float = 1.8f, block: PathBuilder.() -> Unit): ImageVector =
     ImageVector.Builder(
         name = name,

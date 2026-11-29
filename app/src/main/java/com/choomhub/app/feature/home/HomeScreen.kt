@@ -1,5 +1,6 @@
 package com.choomhub.app.feature.home
 
+import com.choomhub.app.domain.model.SpaceNameRules
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,6 +69,7 @@ fun HomeScreen(
     meetupViewModel: MeetupViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val spaceName by viewModel.spaceName.collectAsStateWithLifecycle()
     val countdown by meetupViewModel.countdown.collectAsStateWithLifecycle()
     val notice by viewModel.pendingNotice.collectAsStateWithLifecycle()
     val snapImage by viewModel.snapImage.collectAsStateWithLifecycle()
@@ -91,6 +93,7 @@ fun HomeScreen(
     HomeContent(
         state = state,
         contentPadding = contentPadding,
+        spaceName = spaceName,
         onAffection = viewModel::onAffectionTapped,
         countdown = countdown,
         zone = meetupViewModel.zone,
@@ -131,6 +134,7 @@ fun HomeContent(
     onTakePhoto: () -> Unit = {},
     onAward: (amount: String, reason: String, takeAway: Boolean) -> String? = { _, _, _ -> null },
     songSection: @Composable (Modifier) -> Unit = {},
+    spaceName: String = SpaceNameRules.DEFAULT,
 ) {
     when (state) {
         HomeUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -162,6 +166,7 @@ fun HomeContent(
                     val gutter = Modifier.padding(horizontal = spacing.screenGutter)
                     item(key = "header") {
                         HomeHeader(
+                            title = spaceName,
                             dateLabel = state.dateLabel,
                             greeting = state.greeting,
                             viewerName = state.viewerName,

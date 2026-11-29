@@ -46,7 +46,17 @@ class DataStoreProfileRepository @Inject constructor(
         return true
     }
 
+    override fun observeSpaceName(): Flow<String?> = dataStore.data
+        .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+        .map { it[SPACE_NAME] }
+        .distinctUntilChanged()
+
+    override suspend fun setSpaceName(name: String?) {
+        dataStore.edit { if (name == null) it.remove(SPACE_NAME) else it[SPACE_NAME] = name }
+    }
+
     private companion object {
+        val SPACE_NAME = stringPreferencesKey("space_name")
         val MY_ROLE = stringPreferencesKey("my_points_role")
         val PARTNER_NAME = stringPreferencesKey("partner_name")
         val MY_NAME = stringPreferencesKey("my_name")

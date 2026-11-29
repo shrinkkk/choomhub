@@ -38,7 +38,13 @@ class HomeViewModel @Inject constructor(
     private val notifier: Notifier,
     private val clock: Clock,
     private val petLinks: com.choomhub.app.feature.pet.PetLinks,
+    profile: com.choomhub.app.domain.repository.ProfileRepository,
 ) : ViewModel() {
+
+    /** The title at the top: what you two call your space. */
+    val spaceName: StateFlow<String> = profile.observeSpaceName()
+        .map(com.choomhub.app.domain.model.SpaceNameRules::shown)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.choomhub.app.domain.model.SpaceNameRules.DEFAULT)
 
     val uiState: StateFlow<HomeUiState> = homeRepository.observeHome()
         .map { it.toUiState(clock) }

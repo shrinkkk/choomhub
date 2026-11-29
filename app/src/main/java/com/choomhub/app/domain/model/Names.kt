@@ -61,3 +61,15 @@ object NameRules {
         is Result.Valid -> null
     }
 }
+
+/** What the two of you call your space: the title on Home. Either of you can change it. */
+object SpaceNameRules {
+    const val DEFAULT = "ChoomHub"
+    const val MAX_LENGTH = 20
+
+    /** The title to show: the name you gave it, or [DEFAULT] until you give it one. */
+    fun shown(name: String?): String = name?.tidied()?.take(MAX_LENGTH)?.ifEmpty { null } ?: DEFAULT
+
+    /** What to keep for what was typed: null (back to [DEFAULT]) when it's empty or just the default. */
+    fun clean(input: String): String? = input.tidied().take(MAX_LENGTH).ifEmpty { null }?.takeUnless { it == DEFAULT }
+}

@@ -122,61 +122,48 @@ internal fun WorldDialogs(
         is WorldDialog.SnapMenu -> {
             val c = collections.firstOrNull { it.id == dialog.collectionId } ?: return
             val snap = c.snaps.firstOrNull { it.id == dialog.snapId } ?: return
-            val forGood = viewModel.deletesForGood(snap, c.id)
             val partner = viewModel.partnerName.collectAsStateWithLifecycle().value
-            val mine = snap.canRemoveFrom(c.id)
-            InkMenu(
-                title = "This snap",
-                whisper = if (mine) {
-                    snap.caption?.let { if (it.length > 48) it.take(47).trimEnd() + "…" else it }
-                } else {
-                    "$partner put it here, so only $partner can take it out"
+            SnapCollectionsPanel(
+                snap = snap,
+                isCover = c.cover?.id == snap.id,
+                collections = collections,
+                initial = dialog.chosen?.toSet() ?: snap.collections.toSet(),
+                partner = partner,
+                onMakeCover = {
+                    viewModel.setCover(c.id, snap.id)
+                    onDismiss()
                 },
-                options = buildList {
-                    if (c.cover?.id != snap.id) {
-                        add(
-                            InkMenuOption("Make it the cover", "snap_make_cover") {
-                                viewModel.setCover(c.id, snap.id)
-                                onDismiss()
-                            },
-                        )
-                    }
-                    if (mine) {
-                        add(
-                            InkMenuOption(if (forGood) "Delete" else "Take it out of here", "snap_remove") {
-                                open(WorldDialog.ConfirmRemove(c.id, snap.id))
-                            },
-                        )
+                onCreate = viewModel::create,
+                onDone = { chosen ->
+                    if (viewModel.deletesForGood(snap, chosen)) {
+                        open(WorldDialog.ConfirmRemove(c.id, snap.id, chosen.toList()))
+                    } else {
+                        viewModel.keepIn(snap, chosen)
+                        onDismiss()
                     }
                 },
-                onDismissRequest = onDismiss,
-                modifier = Modifier.testTag("snap_menu"),
-            ) { GothicMotifArt(GothicMotif.Moth, Modifier.size(80.dp)) }
+                onDismiss = onDismiss,
+            )
         }
 
         is WorldDialog.ConfirmRemove -> {
             val c = collections.firstOrNull { it.id == dialog.collectionId } ?: return
             val snap = c.snaps.firstOrNull { it.id == dialog.snapId } ?: return
-            val forGood = viewModel.deletesForGood(snap, c.id)
-            val others = collections.filter { it.id != c.id && it.id in snap.collections }.map { it.name }
             InkDialog(
-                title = if (forGood) "Delete it for good?" else "Take it out of “${c.name}”?",
-                whisper = if (forGood) "this one can't be undone" else null,
-                message = when {
-                    forGood -> "It isn't in any other collection, so it will be deleted for good, for both of you."
-                    others.isNotEmpty() -> "It stays in ${others.joinToString(", ") { "“$it”" }}."
-                    else -> "It's still the newest snap, so it stays on Home until a newer one replaces it."
-                },
+                title = "Delete it for good?",
+                whisper = "this one can't be undone",
+                message = "It won't be in any collection, so it will be deleted from everywhere, for both of you.",
                 confirm = "Keep it",
-                onConfirm = onDismiss,
-                dismissive = if (forGood) "Delete for good" else "Take it out",
+                // Back to the list, ticks as they were.
+                onConfirm = { open(WorldDialog.SnapMenu(c.id, snap.id, dialog.chosen)) },
+                dismissive = "Delete for good",
                 onDismissive = {
-                    viewModel.remove(snap, c.id)
+                    viewModel.keepIn(snap, dialog.chosen.toSet())
                     onDismiss()
                 },
                 onDismissRequest = onDismiss,
                 modifier = Modifier.testTag("snap_remove_confirm"),
-            ) { CatFace(if (forGood) CatExpression.Crying else CatExpression.Sad, Modifier.size(96.dp)) }
+            ) { CatFace(CatExpression.Crying, Modifier.size(96.dp)) }
         }
     }
 }

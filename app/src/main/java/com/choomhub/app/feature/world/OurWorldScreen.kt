@@ -108,8 +108,11 @@ internal sealed interface WorldDialog {
     data class CollectionMenu(val id: String) : WorldDialog
     data class Rename(val id: String) : WorldDialog
     data class ConfirmDelete(val id: String) : WorldDialog
-    data class SnapMenu(val collectionId: String, val snapId: String) : WorldDialog
-    data class ConfirmRemove(val collectionId: String, val snapId: String) : WorldDialog
+    /** A long-pressed snap: its cover option and which collections it's in ([chosen] when coming back to it). */
+    data class SnapMenu(val collectionId: String, val snapId: String, val chosen: List<String>? = null) : WorldDialog
+
+    /** Keeping it in only [chosen] would delete it for good: asks first. */
+    data class ConfirmRemove(val collectionId: String, val snapId: String, val chosen: List<String>) : WorldDialog
 }
 
 @Composable

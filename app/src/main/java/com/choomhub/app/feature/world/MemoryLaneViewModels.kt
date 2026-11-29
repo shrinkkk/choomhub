@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** A collection with its snaps (newest first) and the one shown on top of its stack. */
+/** A collection with its snaps (newest sent first) and the one shown on top of its stack. */
 data class CollectionUi(
     val id: String,
     val name: String,
@@ -45,7 +45,9 @@ class MemoryLaneViewModel @Inject constructor(
     val collections: StateFlow<List<CollectionUi>?> =
         combine(snapRepository.observeCollections(), snapRepository.observeKept()) { collections, kept ->
             collections.map { c ->
-                val snaps = kept.filter { c.id in it.collections }
+                // In the order they were sent, newest first, however late one was added here (a
+                // snap still waiting for the server's clock counts as the newest).
+                val snaps = kept.filter { c.id in it.collections }.sortedByDescending { it.sentAt ?: java.time.Instant.MAX }
                 CollectionUi(c.id, c.name, snaps, SnapRules.coverOf(c, snaps), c.deleteAskedByMe)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -65,9 +67,10 @@ class MemoryLaneViewModel @Inject constructor(
 
     fun image(snapId: String): Flow<ByteArray?> = snapRepository.observeImage(snapId)
 
-    fun create(name: String) {
+    /** Makes a new collection; [then] gets its id (to tick it straight away). */
+    fun create(name: String, then: (String) -> Unit = {}) {
         val clean = SnapRules.cleanCollectionName(name) ?: return
-        viewModelScope.launch { snapRepository.createCollection(clean) }
+        viewModelScope.launch { snapRepository.createCollection(clean)?.let(then) }
     }
 
     fun rename(collectionId: String, name: String) {
@@ -79,13 +82,25 @@ class MemoryLaneViewModel @Inject constructor(
         viewModelScope.launch { snapRepository.setCover(collectionId, snapId) }
     }
 
-    /** Whether taking [snap] out of [collectionId] deletes it for good. */
-    fun deletesForGood(snap: SnapInfo, collectionId: String): Boolean = SnapRules.deletesForGood(snap, collectionId, recent.value)
+    /** Whether keeping [snap] in only [chosen] deletes it for good (it'd be in none, and isn't current). */
+    fun deletesForGood(snap: SnapInfo, chosen: Set<String>): Boolean = SnapRules.deletesForGood(snap, chosen, recent.value)
 
-    fun isCurrent(snap: SnapInfo): Boolean = SnapRules.isCurrent(snap, recent.value)
-
-    fun remove(snap: SnapInfo, collectionId: String) {
-        viewModelScope.launch { snapRepository.removeFromCollection(snap, collectionId) }
+    /**
+     * Keeps [snap] in exactly the [chosen] collections, as far as it's yours to change: the ones
+     * your partner put it in stay. One collection a write (the rules check each step), adding
+     * first, so it's only deleted for good when it really ends up in none.
+     */
+    fun keepIn(snap: SnapInfo, chosen: Set<String>) {
+        val (add, remove) = SnapRules.keptChange(snap, chosen)
+        viewModelScope.launch {
+            add.forEach { snapRepository.addToCollection(snap.id, it) }
+            // Each removal works out what's left from where the last step left it.
+            var now = snap.collections + add
+            remove.forEach { c ->
+                snapRepository.removeFromCollection(snap.copy(collections = now), c)
+                now = now - c
+            }
+        }
     }
 
     fun deletion(collection: CollectionUi): CollectionDeletion {

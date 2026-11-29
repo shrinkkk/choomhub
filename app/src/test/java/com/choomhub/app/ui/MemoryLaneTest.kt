@@ -1,5 +1,10 @@
 package com.choomhub.app.ui
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
@@ -126,8 +131,12 @@ class MemoryLaneTest {
         composeRule.onNodeWithTag("collection_snap_old").assertDoesNotExist()
     }
 
+    // The long-press panel has a text box, and Robolectric never settles with one in a pop-up at
+    // this class's 411dp width (a phone does; the song pop-up does the same), so these run at the default size.
     @Test
+    @Config(qualifiers = "xxhdpi")
     fun anyPolaroidCanBecomeTheCover() {
+        scrollTo("collection_card_late walks")
         composeRule.onNodeWithTag("collection_card_late walks").performClick()
         composeRule.waitForIdle()
         scrollTo("collection_snap_old")
@@ -137,19 +146,25 @@ class MemoryLaneTest {
         assertEquals("old", snaps.collections.value.first { it.id == walks }.cover)
     }
 
+    // The long-press panel has a text box, and Robolectric never settles with one in a pop-up at
+    // this class's 411dp width (a phone does; the song pop-up does the same), so these run at the default size.
     @Test
+    @Config(qualifiers = "xxhdpi")
     fun anOldSnapInNoOtherCollectionIsDeletedForGoodAfterAsking() {
+        scrollTo("collection_card_late walks")
         composeRule.onNodeWithTag("collection_card_late walks").performClick()
         composeRule.waitForIdle()
         scrollTo("collection_snap_old")
         composeRule.onNodeWithTag("collection_snap_old").performTouchInput { longClick() }
-        composeRule.onNodeWithTag("snap_remove").performClick()
+        // Unticked from its only collection: asks before it goes.
+        composeRule.onNodeWithTag("snap_keep_late walks").performScrollTo().assertIsOn().performClick()
+        composeRule.onNodeWithTag("snap_keep_ok").performScrollTo().performClick()
         composeRule.onNodeWithText("Delete it for good?").assertIsDisplayed()
-        composeRule.onNodeWithTag("dialog_confirm").performClick() // "Keep it"
+        composeRule.onNodeWithTag("dialog_confirm").performClick() // "Keep it": back to the list, still unticked
         assertTrue(snaps.snaps.value.any { it.id == "old" })
+        composeRule.onNodeWithTag("snap_keep_late walks").assertIsOff()
 
-        composeRule.onNodeWithTag("collection_snap_old").performTouchInput { longClick() }
-        composeRule.onNodeWithTag("snap_remove").performClick()
+        composeRule.onNodeWithTag("snap_keep_ok").performScrollTo().performClick()
         composeRule.onNodeWithTag("dialog_dismissive").performClick() // "Delete for good"
         composeRule.waitForIdle()
         assertNull(snaps.snaps.value.firstOrNull { it.id == "old" })
@@ -173,15 +188,67 @@ class MemoryLaneTest {
         assertEquals(null, snaps.collections.value.first { it.id == walks }.deleteAskedByMe)
     }
 
+    // The long-press panel has a text box, and Robolectric never settles with one in a pop-up at
+    // this class's 411dp width (a phone does; the song pop-up does the same), so these run at the default size.
     @Test
+    @Config(qualifiers = "xxhdpi")
     fun aPhotoTheyAddedOnlyTheyCanTakeOut() {
         snaps.keep("theirs", "their one", jpeg(), t0.plusSeconds(30), walks, addedByMe = false)
+        scrollTo("collection_card_late walks")
         composeRule.onNodeWithTag("collection_card_late walks").performClick()
         composeRule.waitForIdle()
         scrollTo("collection_snap_theirs")
         composeRule.onNodeWithTag("collection_snap_theirs").performTouchInput { longClick() }
-        composeRule.onNodeWithTag("snap_remove").assertDoesNotExist()
-        composeRule.onNodeWithText("can take it out", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("snap_keep_late walks").assertIsOn().assertIsNotEnabled()
+        composeRule.onNodeWithText("Wren kept it there, so only Wren can take it out.").assertIsDisplayed()
+        // OK changes nothing it isn't yours to change.
+        composeRule.onNodeWithTag("snap_keep_ok").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(walks), snaps.snaps.value.first { it.id == "theirs" }.collections)
+    }
+
+    // The long-press panel has a text box, and Robolectric never settles with one in a pop-up at
+    // this class's 411dp width (a phone does; the song pop-up does the same), so these run at the default size.
+    @Test
+    @Config(qualifiers = "xxhdpi")
+    fun aPhotoGoesIntoOtherCollectionsAndOutOfOnesItStaysElsewhere() {
+        scrollTo("collection_card_late walks")
+        composeRule.onNodeWithTag("collection_card_late walks").performClick()
+        composeRule.waitForIdle()
+        scrollTo("collection_snap_old")
+        composeRule.onNodeWithTag("collection_snap_old").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("snap_keep_food").performScrollTo().assertIsOff().performClick()
+        // And a new collection, ticked as it's made.
+        composeRule.onNodeWithTag("snap_menu_new_collection").performScrollTo().performTextInput("rooftops")
+        composeRule.onNodeWithTag("snap_menu_new_collection_add").performScrollTo().performClick()
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("snap_keep_rooftops").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag("snap_keep_rooftops").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("snap_keep_ok").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val rooftops = snaps.collections.value.first { it.name == "rooftops" }.id
+        assertEquals(setOf(walks, food, rooftops), snaps.snaps.value.first { it.id == "old" }.collections.toSet())
+
+        // Out of one, still in the others: no asking, nothing deleted.
+        scrollTo("collection_snap_old")
+        composeRule.onNodeWithTag("collection_snap_old").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("snap_keep_late walks").performScrollTo().performClick()
+        composeRule.onNodeWithTag("snap_keep_ok").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("snap_remove_confirm").fetchSemanticsNodes().isEmpty())
+        assertEquals(setOf(food, rooftops), snaps.snaps.value.first { it.id == "old" }.collections.toSet())
+    }
+
+    @Test
+    fun anOldPhotoAddedLaterTakesItsPlaceByWhenItWasSent() {
+        // "old" (sent first) joins food, after "shared" (sent later) was already there.
+        runBlocking { snaps.addToCollection("old", food) }
+        scrollTo("collection_card_food")
+        composeRule.onNodeWithTag("collection_card_food").performClick()
+        composeRule.waitForIdle()
+        scrollTo("collection_snap_old")
+        val shared = composeRule.onNodeWithTag("collection_snap_shared").fetchSemanticsNode().boundsInRoot
+        val old = composeRule.onNodeWithTag("collection_snap_old").fetchSemanticsNode().boundsInRoot
+        assertTrue("newest sent comes first", shared.top < old.top || (shared.top == old.top && shared.left < old.left))
     }
 
     @Test

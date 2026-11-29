@@ -18,6 +18,14 @@ class FakeProfileRepository(
         names.value = names.value.copy(partnerName = name)
     }
 
+    val spaceName = MutableStateFlow<String?>(null)
+
+    override fun observeSpaceName(): Flow<String?> = spaceName
+
+    override suspend fun setSpaceName(name: String?) {
+        spaceName.value = name
+    }
+
     override suspend fun setMyRole(role: PointsRole): Boolean {
         if (names.value.roleChosenByPartner && names.value.myRole != role) return false
         names.value = names.value.copy(myRole = role)

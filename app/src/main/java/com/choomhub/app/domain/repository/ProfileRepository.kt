@@ -22,4 +22,10 @@ interface ProfileRepository {
      * holds that role; then you have the other one.
      */
     suspend fun setMyRole(role: PointsRole): Boolean
+
+    /** What you call your space (the title on Home), shared by both of you; null until it's named. */
+    fun observeSpaceName(): Flow<String?>
+
+    /** Names your space for both of you; null goes back to the default (see [com.choomhub.app.domain.model.SpaceNameRules]). */
+    suspend fun setSpaceName(name: String?)
 }

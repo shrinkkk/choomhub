@@ -1,5 +1,6 @@
 package com.choomhub.app.ui
 
+import androidx.compose.ui.test.hasTestTag
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -264,10 +265,43 @@ class ScreenshotCaptureTest {
         captureDialog("phone_focus_leave")
     }
 
-    /** Memory Lane: closed stacks, one collection unfolded, and its pop-ups. */
+    /** Memory Lane: closed stacks, one collection unfolded, and deleting a collection. */
     @Test
     @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
     fun memoryLane() {
+        laneSnaps()
+        composeRule.onNodeWithTag(TopLevelDestination.OurWorld.testTag).performClick()
+        capture("lane_closed")
+        composeRule.onNodeWithTag("collection_card_late walks").performClick()
+        composeRule.mainClock.advanceTimeBy(2_000)
+        capture("lane_open")
+        composeRule.onNodeWithTag("collection_card_late walks").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("collection_delete").performClick()
+        captureDialog("lane_collection_delete")
+    }
+
+    /**
+     * A long-pressed snap's pop-up and the ask before it's deleted for good. At the default size:
+     * Robolectric never settles with a text box in a pop-up on a tall screen (a phone does).
+     */
+    @Test
+    @Config(qualifiers = "xxhdpi")
+    fun memoryLaneSnapPanel() {
+        laneSnaps()
+        composeRule.onNodeWithTag(TopLevelDestination.OurWorld.testTag).performClick()
+        composeRule.onNodeWithTag("our_world_list").performScrollToNode(hasTestTag("collection_card_late walks"))
+        composeRule.onNodeWithTag("collection_card_late walks").performClick()
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.onNodeWithTag("our_world_list").performScrollToNode(hasTestTag("collection_snap_w2"))
+        composeRule.onNodeWithTag("collection_snap_w2").performTouchInput { longClick() }
+        captureDialog("lane_snap_menu")
+        composeRule.onNodeWithTag("snap_keep_late walks").performScrollTo().performClick()
+        composeRule.onNodeWithTag("snap_keep_ok").performScrollTo().performClick()
+        captureDialog("lane_snap_delete")
+    }
+
+    /** Three collections, five snaps from a walk and two of food. */
+    private fun laneSnaps() {
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("home_list").fetchSemanticsNodes().isNotEmpty() }
         val zone = java.time.ZoneId.systemDefault()
         val t0 = java.time.LocalDateTime.of(2026, 11, 24, 21, 47).atZone(zone).toInstant()
@@ -286,19 +320,6 @@ class ScreenshotCaptureTest {
         }
         fakeSnaps.keep("f0", "3am maggi", scene(7), t0.minus(java.time.Duration.ofDays(9)), food)
         fakeSnaps.keep("f1", "burnt it a little", scene(8), t0.minus(java.time.Duration.ofDays(12)), food)
-        composeRule.onNodeWithTag(TopLevelDestination.OurWorld.testTag).performClick()
-        capture("lane_closed")
-        composeRule.onNodeWithTag("collection_card_late walks").performClick()
-        composeRule.mainClock.advanceTimeBy(2_000)
-        capture("lane_open")
-        composeRule.onNodeWithTag("collection_snap_w2").performTouchInput { longClick() }
-        captureDialog("lane_snap_menu")
-        composeRule.onNodeWithTag("snap_remove").performClick()
-        captureDialog("lane_snap_delete")
-        composeRule.onNodeWithTag("dialog_confirm").performClick()
-        composeRule.onNodeWithTag("collection_card_late walks").performTouchInput { longClick() }
-        composeRule.onNodeWithTag("collection_delete").performClick()
-        captureDialog("lane_collection_delete")
     }
 
     /** Points (stacked, giving form open) and both "cancel the meetup?" pop-ups. */

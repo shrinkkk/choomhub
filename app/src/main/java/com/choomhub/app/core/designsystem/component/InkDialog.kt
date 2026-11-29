@@ -102,8 +102,9 @@ private fun InkPanelHeading(title: String, whisper: String?, art: @Composable ()
     }
 }
 
+/** The quiet way out of an ink pop-up ("Never mind", "Keep it"). */
 @Composable
-private fun InkQuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun InkQuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     TextButton(onClick = onClick, modifier = modifier.fillMaxWidth()) {
         OneLineText(text.uppercase(), style = MaterialTheme.typography.labelLarge, color = ChoomHubTheme.colors.textSecondary)
     }

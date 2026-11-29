@@ -1,5 +1,6 @@
 package com.choomhub.app.feature.settings
 
+import com.choomhub.app.domain.model.SpaceNameRules
 import com.choomhub.app.core.designsystem.component.OneLineText
 import android.Manifest
 import android.content.Intent
@@ -78,6 +79,7 @@ fun NavGraphBuilder.settingsScreen(contentPadding: PaddingValues, onEditMoods: (
 @Composable
 fun SettingsScreen(contentPadding: PaddingValues, onEditMoods: () -> Unit = {}, viewModel: SettingsViewModel = hiltViewModel()) {
     val names by viewModel.names.collectAsStateWithLifecycle()
+    val spaceName by viewModel.spaceName.collectAsStateWithLifecycle()
     val space by viewModel.space.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val leave by viewModel.leave.collectAsStateWithLifecycle()
@@ -100,6 +102,8 @@ fun SettingsScreen(contentPadding: PaddingValues, onEditMoods: () -> Unit = {}, 
         space = space,
         contentPadding = contentPadding,
         onRenamePartner = viewModel::renamePartner,
+        spaceName = spaceName,
+        onRenameSpace = viewModel::renameSpace,
         onShareCode = { code -> context.shareInviteCode(code) },
         onNewCode = viewModel::newInviteCode,
         onSignOut = viewModel::signOut,
@@ -136,6 +140,8 @@ fun SettingsContent(
     contentPadding: PaddingValues,
     onRenamePartner: (String) -> String?,
     space: SpaceState? = SpaceState.DeviceOnly,
+    spaceName: String = SpaceNameRules.DEFAULT,
+    onRenameSpace: (String) -> String? = { null },
     onShareCode: (String) -> Unit = {},
     onNewCode: () -> Unit = {},
     onSignOut: () -> Unit = {},
@@ -153,6 +159,7 @@ fun SettingsContent(
     val spacing = ChoomHubTheme.spacing
     val colors = ChoomHubTheme.colors
     var renaming by rememberSaveable { mutableStateOf(false) }
+    var renamingSpace by rememberSaveable { mutableStateOf(false) }
     var confirmingLeave by rememberSaveable { mutableStateOf(false) }
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
     // Once you've left, the space is gone from here; close the confirmation.
@@ -176,7 +183,25 @@ fun SettingsContent(
                 GothicMotifArt(GothicMotif.Candle, Modifier.size(64.dp))
             }
 
-            SettingsGroup("Names") {
+            SettingsGroup("Titles") {
+                if (renamingSpace) {
+                    InlineRename(
+                        current = spaceName,
+                        onSave = onRenameSpace,
+                        onClose = { renamingSpace = false },
+                        label = "Our Space",
+                        hint = "Shows at the top of Home, for both of you. Leave it empty for ${SpaceNameRules.DEFAULT}.",
+                        tag = "space_rename",
+                    )
+                } else {
+                    SettingsRow(
+                        title = "Our Space",
+                        value = spaceName,
+                        badge = "edit",
+                        onClick = { renamingSpace = true },
+                        modifier = Modifier.testTag("settings_space_name"),
+                    )
+                }
                 if (renaming) {
                     InlineRename(
                         current = names.partnerName.orEmpty(),
@@ -405,12 +430,15 @@ private fun NotificationSettings(
     }
 }
 
-/** Edits the partner's name in place, inside the Names card. */
+/** Edits a name in place, inside the Titles card (your partner's, or your space's). */
 @Composable
 private fun InlineRename(
     current: String,
     onSave: (String) -> String?,
     onClose: () -> Unit,
+    label: String = "You call them",
+    hint: String = "They'll see this as their name once you're connected.",
+    tag: String = "rename",
 ) {
     var input by rememberSaveable { mutableStateOf(current) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -426,17 +454,17 @@ private fun InlineRename(
                 input = it
                 error = null
             },
-            label = "You call them",
-            supportingText = error ?: "They'll see this as their name once you're connected.",
+            label = label,
+            supportingText = error ?: hint,
             isError = error != null,
             onDone = save,
-            modifier = Modifier.fillMaxWidth().testTag("rename_field"),
+            modifier = Modifier.fillMaxWidth().testTag("${tag}_field"),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onClose) {
                 OneLineText("CANCEL", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
             }
-            TextButton(onClick = save, modifier = Modifier.testTag("rename_save")) {
+            TextButton(onClick = save, modifier = Modifier.testTag("${tag}_save")) {
                 OneLineText("SAVE", style = MaterialTheme.typography.labelLarge, color = colors.lavender)
             }
         }
