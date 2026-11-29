@@ -196,6 +196,7 @@ class FocusRoomFlowTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi") // a phone-sized screen, for the screenshot
     fun yourLaptopOpensTheQuietScreenAndBack() {
         enterRoom()
         capture("focus_room_laptop_hint")
@@ -203,7 +204,7 @@ class FocusRoomFlowTest {
         composeRule.onNodeWithTag("focus_laptop").assertIsDisplayed()
         capture("focus_laptop")
         composeRule.onNodeWithTag("laptop_timer").assertIsDisplayed()
-        composeRule.onNodeWithTag("laptop_partner").assertTextContains("WREN ISN'T IN THE ROOM")
+        composeRule.onNodeWithTag("laptop_partner").assertTextContains("Wren isn't in the room")
         composeRule.onNodeWithTag("laptop_dimmed").assertDoesNotExist()
         composeRule.onNodeWithTag("laptop_back").performClick()
         composeRule.waitForIdle()
@@ -215,7 +216,7 @@ class FocusRoomFlowTest {
     fun aBreakFromTheLaptopGoesToTheRoomAndComesBackToIt() {
         enterRoom()
         tapMyLaptop()
-        composeRule.onNodeWithTag("laptop_break").performClick()
+        composeRule.onNodeWithTag("laptop_break").performScrollTo().performClick()
         composeRule.onNodeWithTag("break_10").performClick()
         composeRule.waitForIdle()
         assertEquals(FocusState.OnBreak, focus.room.value.me.state)
@@ -230,12 +231,12 @@ class FocusRoomFlowTest {
         enterRoom()
         tapMyLaptop()
         composeRule.onNodeWithTag("laptop_settings").performClick()
-        composeRule.onNodeWithTag("setting_open_on_sit").assertTextContains("OFF")
+        composeRule.onNodeWithTag("setting_open_on_sit").assertTextContains("off")
         composeRule.onNodeWithTag("setting_open_on_sit").performClick()
         composeRule.onNodeWithTag("goal_more").performClick()
         capture("focus_laptop_settings", dialog = true)
         composeRule.onNodeWithTag("settings_done").performClick()
-        composeRule.onNodeWithText("/ 4 H", substring = true).assertExists()
+        composeRule.onNodeWithText("/ 4h", substring = true).assertExists()
         composeRule.onNodeWithTag("laptop_back").performClick()
         composeRule.waitForIdle()
         // A break from the room, then back: the laptop opens by itself now.
@@ -267,13 +268,13 @@ class FocusRoomFlowTest {
         enterRoom()
         composeRule.onNodeWithTag("focus_sound").assertTextContains("♪ SOUND: OFF")
         tapMyLaptop()
-        composeRule.onNodeWithTag("laptop_sound").performClick()
+        composeRule.onNodeWithTag("laptop_sound").performScrollTo().performClick()
         composeRule.onNodeWithTag("focus_sound_bank").assertIsDisplayed()
         composeRule.onNodeWithTag("sound_waves").performClick()
         capture("focus_sound_bank", dialog = true)
         composeRule.onNodeWithTag("sound_off").performClick()
         composeRule.onNodeWithTag("sound_done").performClick()
-        composeRule.onNodeWithTag("laptop_back").performClick()
+        composeRule.onNodeWithTag("laptop_back").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("focus_sound").assertTextContains("♪ SOUND: OFF")
     }

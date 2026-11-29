@@ -239,22 +239,22 @@ class FocusRulesTest {
             PointAward("c", toMe = false, amount = 3, reason = FocusRules.POINTS_REASON, at = t0),
         )
         val ui = laptopUi(room, names, awards, goalHours = 3, breakNudge = true, now, wed, java.time.LocalTime.of(22, 5), is24Hour = false)
-        assertEquals("10:05 PM", ui.clock)
+        assertEquals("10:05 pm", ui.clock)
         assertEquals("thesis", ui.focusingOn)
         // 30 banked + 50 now = 80 minutes: the next point is 40 minutes off.
-        assertEquals("40 MIN TO YOUR NEXT POINT", ui.nextPoint)
-        assertEquals("WREN IS FOCUSING TOO · 0:40:00", ui.partnerLine)
-        assertEquals("TOGETHER 40 MIN · BONUS IN 20 MIN", ui.togetherLine)
-        assertEquals(listOf("1.3", "1.7"), ui.scores[0].let { listOf(it.mine, it.theirs) })
+        assertEquals("40 min to your next point", ui.nextPoint)
+        assertEquals("Wren is focusing too · 0:40:00", ui.partnerLine)
+        assertEquals("together 40 min · bonus at 1h", ui.togetherLine)
+        assertEquals(listOf("1.3h", "1.7h"), ui.scores[0].let { listOf(it.mine, it.theirs) })
         assertEquals(listOf("2", "3"), ui.scores[2].let { listOf(it.mine, it.theirs) })
-        assertEquals("TODAY'S GOAL · 1.3 / 3 H", ui.goalLine)
-        assertEquals("50 MIN WITHOUT A BREAK · MAYBE STRETCH", ui.nudge)
+        assertEquals("today's goal · 1.3h / 3h", ui.goalLine)
+        assertEquals("50 min without a break · maybe stretch?", ui.nudge)
         // They step away: no together line, and the nudge stays off unless it's asked for.
         val alone = laptopUi(room.copy(partner = FocusSession()), names, awards, 1, breakNudge = false, now, wed, java.time.LocalTime.of(9, 0), is24Hour = true)
         assertEquals("09:00", alone.clock)
-        assertEquals("WREN ISN'T IN THE ROOM", alone.partnerLine)
+        assertEquals("Wren isn't in the room", alone.partnerLine)
         assertNull(alone.togetherLine)
         assertNull(alone.nudge)
-        assertEquals("GOAL MET · 1.3 / 1 H", alone.goalLine)
+        assertEquals("goal met · 1.3h / 1h", alone.goalLine)
     }
 }
