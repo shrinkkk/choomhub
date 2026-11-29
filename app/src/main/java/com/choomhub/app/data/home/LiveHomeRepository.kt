@@ -24,8 +24,7 @@ import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
 
 /**
- * Home's data: names, moods, gestures, snaps, points and the Pet House cat, all real.
- * ([HomeSnapshot.isSampleData] is kept for anything sample again.)
+ * Home's data: names, moods, gestures, snaps, points and the Pet House cat.
  */
 class LiveHomeRepository @Inject constructor(
     private val profileRepository: ProfileRepository,
@@ -66,7 +65,6 @@ class LiveHomeRepository @Inject constructor(
                 name = pet.name,
                 status = if (pet.adopted) PetRules.status(pet, clock.instant()) else null,
             ),
-            isSampleData = false,
         )
     }
 }

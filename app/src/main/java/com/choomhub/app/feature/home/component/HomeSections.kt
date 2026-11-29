@@ -61,7 +61,6 @@ import com.choomhub.app.core.designsystem.component.PillBadge
 import com.choomhub.app.core.designsystem.component.SectionHeader
 import com.choomhub.app.core.designsystem.icon.GestureIcons
 import com.choomhub.app.core.designsystem.icon.PointIcons
-import com.choomhub.app.core.designsystem.illustration.RavenMark
 import com.choomhub.app.core.designsystem.illustration.WindowWatch
 import com.choomhub.app.core.designsystem.theme.ChoomHubTextStyles
 import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
@@ -82,7 +81,6 @@ internal fun HomeHeader(
     dateLabel: String,
     greeting: String,
     viewerName: String?,
-    isSampleData: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = ChoomHubTheme.colors
@@ -557,25 +555,6 @@ internal fun SharedCatSection(cat: SharedCatStatus, modifier: Modifier = Modifie
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun SampleDataNote(modifier: Modifier = Modifier) {
-    ChoomHubCard(
-        modifier = modifier.fillMaxWidth(),
-        tone = CardTone.Calm,
-        contentPadding = PaddingValues(ChoomHubTheme.spacing.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RavenMark(Modifier.size(40.dp))
-            Spacer(Modifier.width(ChoomHubTheme.spacing.md))
-            Text(
-                text = "Points and the cat are sample data for now. Everything else here is real.",
-                style = MaterialTheme.typography.bodySmall,
-                color = ChoomHubTheme.colors.textSecondary,
-            )
         }
     }
 }

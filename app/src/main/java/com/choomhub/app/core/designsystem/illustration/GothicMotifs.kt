@@ -45,7 +45,7 @@ fun GothicMotifArt(motif: GothicMotif, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         onGrid {
             when (motif) {
-                GothicMotif.Raven -> drawRavenOnBranch(colors, withMoon = true)
+                GothicMotif.Raven -> drawRavenOnBranch(colors)
                 GothicMotif.Moth -> drawMoth(colors)
                 GothicMotif.Candle -> drawCandle(colors, flicker.value)
                 GothicMotif.SkeletonKey -> drawSkeletonKey()
@@ -54,13 +54,6 @@ fun GothicMotifArt(motif: GothicMotif, modifier: Modifier = Modifier) {
             }
         }
     }
-}
-
-/** The perched raven on its own, used as a small signature mark. */
-@Composable
-fun RavenMark(modifier: Modifier = Modifier) {
-    val colors = ChoomHubTheme.colors
-    Canvas(modifier) { onGrid { drawRavenOnBranch(colors) } }
 }
 
 @Composable
@@ -77,14 +70,12 @@ private fun flickerState(): State<Float> {
 private val Bone = InkPalette.Bone
 private val Ink = InkPalette.Ink
 
-private fun DrawScope.drawRavenOnBranch(colors: ChoomHubColors, withMoon: Boolean = false) {
-    if (withMoon) {
-        // Pale moon with a few soft craters.
-        val c = Offset(64f, 32f)
-        drawCircle(Bone.copy(alpha = 0.88f), 20f, c)
-        listOf(Offset(70f, 24f) to 2.6f, Offset(58f, 40f) to 1.8f, Offset(74f, 38f) to 1.3f, Offset(55f, 25f) to 1f).forEach { (p, r) ->
-            drawCircle(Ink.copy(alpha = 0.12f), r, p)
-        }
+private fun DrawScope.drawRavenOnBranch(colors: ChoomHubColors) {
+    // Pale moon with a few soft craters.
+    val c = Offset(64f, 32f)
+    drawCircle(Bone.copy(alpha = 0.88f), 20f, c)
+    listOf(Offset(70f, 24f) to 2.6f, Offset(58f, 40f) to 1.8f, Offset(74f, 38f) to 1.3f, Offset(55f, 25f) to 1f).forEach { (p, r) ->
+        drawCircle(Ink.copy(alpha = 0.12f), r, p)
     }
     // Gnarled branch, moonlit along its top.
     val branch = svgPath("M0 85 C14 83 26 86 40 84 C56 82 70 87 86 83 C92 82 96 83 100 82 L100 88 C92 89 80 91 66 89 C50 87 34 92 18 90 C10 89 4 90 0 91 Z")

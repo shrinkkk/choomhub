@@ -50,7 +50,6 @@ import com.choomhub.app.feature.home.component.HomeHeader
 import com.choomhub.app.feature.home.component.LatestSnapSection
 import com.choomhub.app.feature.home.component.PartnerMoodCard
 import com.choomhub.app.feature.home.component.PointsSection
-import com.choomhub.app.feature.home.component.SampleDataNote
 import com.choomhub.app.feature.home.component.SharedCatSection
 import java.time.LocalDate
 import java.time.LocalTime
@@ -170,7 +169,6 @@ fun HomeContent(
                             dateLabel = state.dateLabel,
                             greeting = state.greeting,
                             viewerName = state.viewerName,
-                            isSampleData = state.isSampleData,
                             modifier = gutter,
                         )
                     }
@@ -199,9 +197,6 @@ fun HomeContent(
                     item(key = "gestures") { GestureSection(onAffection, state.lastReceived, state.lastSent, gutter) }
                     item(key = "points") { PointsSection(state.points, state.myRole, state.partnerName, state.lastAward, onAward, gutter) }
                     item(key = "cat") { SharedCatSection(state.cat, gutter) }
-                    if (state.isSampleData) {
-                        item(key = "sample") { SampleDataNote(gutter) }
-                    }
                 }
             }
         }
@@ -224,7 +219,6 @@ private fun HomeContentPreview() {
                     myRole = PointsRole.GoodBoy,
                     partnerName = "Wren",
                     cat = SharedCatStatus(isAdopted = false, name = null),
-                    isSampleData = true,
                 ),
                 contentPadding = PaddingValues(),
                 onAffection = {},

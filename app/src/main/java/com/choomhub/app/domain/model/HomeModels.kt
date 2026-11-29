@@ -57,8 +57,6 @@ data class HomeSnapshot(
     val seenSnapId: String? = null,
     val points: PointBalances,
     val cat: SharedCatStatus,
-    /** True while points and the cat are still sample data. */
-    val isSampleData: Boolean,
 )
 
 /**

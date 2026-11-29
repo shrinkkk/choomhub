@@ -52,7 +52,6 @@ class HomeViewModelTest {
         seenSnapId = null,
         points = PointBalances(goodBoy = 3, goodGirl = 9),
         cat = SharedCatStatus(isAdopted = false, name = null),
-        isSampleData = false,
     )
 
     private class FakeHomeRepository(initial: HomeSnapshot) : HomeRepository {

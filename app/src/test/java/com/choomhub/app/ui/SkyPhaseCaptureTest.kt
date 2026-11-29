@@ -92,6 +92,5 @@ class SkyPhaseCaptureTest {
         myRole = PointsRole.GoodBoy,
         partnerName = "Wren",
         cat = SharedCatStatus(isAdopted = false, name = null),
-        isSampleData = true,
     )
 }

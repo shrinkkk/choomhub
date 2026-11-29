@@ -24,7 +24,6 @@ sealed interface HomeUiState {
         val myRole: PointsRole?,
         val partnerName: String?,
         val cat: SharedCatStatus,
-        val isSampleData: Boolean,
         /** Your own mood, shown under theirs so you can change it. */
         val myMood: MyMoodUi? = null,
         /** The latest gesture from them, and the latest from you. */
@@ -113,7 +112,6 @@ internal fun HomeSnapshot.toUiState(clock: Clock): HomeUiState.Ready {
         myRole = myRole,
         partnerName = partnerName ?: partnerMood?.partner?.displayName,
         cat = cat,
-        isSampleData = isSampleData,
         myMood = myMood?.let { MyMoodUi(it.mood, it.note) },
         lastReceived = recentGestures.firstOrNull { !it.fromMe }?.let { g ->
             GestureUi(g.kind, "${partnerName ?: "They"} ${g.kind.sent}", TimeLabels.relative(g.sentAt ?: now, now, zone))

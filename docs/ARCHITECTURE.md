@@ -50,7 +50,7 @@ com.choomhub.app
 │   ├── push/                      PushRegistrar, ChoomHubMessagingService, PushApi, PushWorker, WorkManagerNotifier
 │   ├── space/                     DeviceOnlySpaceRepository
 │   ├── profile/, meetup/          DataStore implementations (device-only mode)
-│   ├── home/                      LiveHomeRepository (real names, moods, gestures; sample snap/points/cat)
+│   ├── home/                      LiveHomeRepository (names, moods, gestures, snaps, points, the cat)
 │   ├── mood/                      device-only mood and gesture repositories
 │   └── di/                        DataModule, SpaceModule, ProfileModule, MeetupModule, PushModule, PushClientModule
 └── feature/
