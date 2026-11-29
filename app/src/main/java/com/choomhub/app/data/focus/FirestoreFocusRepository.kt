@@ -33,8 +33,8 @@ import java.util.Date
 import javax.inject.Inject
 
 /**
- * couples/{id}/focus/{uid}        { state, bankedMs, focusSince, breakEndsAt, updatedAt }
- * couples/{id}/focusTotals/{uid}  { totalMs, weekMs, weekStart ("2026-11-23"), pointHours, togetherMs, togetherHours }
+ * couples/{id}/focus/{uid}        { state, bankedMs, focusSince, breakEndsAt, focusingOn?, updatedAt }
+ * couples/{id}/focusTotals/{uid}  { totalMs, weekMs, weekStart ("2026-11-23"), dayMs, day ("2026-11-29"), pointHours, togetherMs, togetherHours }
  * couples/{id}/shared/focusRate   { rate, proposed?, proposedBy?, at }  points per focus hour, agreed by both
  * couples/{id}/shared/jam         { url, by, at }
  * couples/{id}/shared/cat         { activity, since, by }  where the cat went when last tapped
@@ -107,6 +107,7 @@ class FirestoreFocusRepository @Inject constructor(
                 "breakSince" to s.breakSince?.let { Timestamp(Date.from(it)) },
                 "startTotalMs" to s.startTotalMs,
                 "recent" to s.recent.map { mapOf("from" to it.first, "to" to it.last) },
+                "focusingOn" to s.focusingOn,
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         )
@@ -117,6 +118,8 @@ class FirestoreFocusRepository @Inject constructor(
                 "totalMs" to t.totalMs,
                 "weekMs" to t.weekMs,
                 "weekStart" to t.weekStart?.toString(),
+                "dayMs" to t.dayMs,
+                "day" to t.day?.toString(),
                 "pointHours" to t.pointHours,
                 "togetherMs" to t.togetherMs,
                 "togetherHours" to t.togetherHours,
@@ -204,6 +207,7 @@ class FirestoreFocusRepository @Inject constructor(
                     val to = (m["to"] as? Number)?.toLong() ?: return@mapNotNull null
                     if (to > from) from..to else null
                 },
+                focusingOn = doc.getString("focusingOn")?.let(FocusRules::cleanFocusingOn),
             )
         }
 
@@ -220,6 +224,8 @@ class FirestoreFocusRepository @Inject constructor(
                 totalMs = doc.getLong("totalMs") ?: 0,
                 weekMs = doc.getLong("weekMs") ?: 0,
                 weekStart = doc.getString("weekStart")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                dayMs = doc.getLong("dayMs") ?: 0,
+                day = doc.getString("day")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                 pointHours = doc.getLong("pointHours")?.toInt() ?: 0,
                 togetherMs = doc.getLong("togetherMs") ?: 0,
                 togetherHours = doc.getLong("togetherHours")?.toInt() ?: 0,

@@ -401,6 +401,23 @@ describe('focus room', () => {
     await assertFails(getDoc(doc(db('mallory'), 'couples/c1/focus/alice')));
   });
 
+  test('what you are focusing on is one short line, shared with them', async () => {
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/focus/alice'), session({ focusingOn: 'dissertation ch 3' })));
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/focus/alice'), session({ focusingOn: null })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/focus/alice'), session({ focusingOn: '' })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/focus/alice'), session({ focusingOn: 'x'.repeat(41) })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/focus/alice'), session({ focusingOn: 7 })));
+  });
+
+  test("today's total is counted alongside the week's, never more than all of it", async () => {
+    const totals = doc(db('alice'), 'couples/c1/focusTotals/alice');
+    const base = { totalMs: 3000000, weekMs: 3000000, weekStart: '2026-11-23', pointHours: 0 };
+    await assertSucceeds(setDoc(totals, { ...base, dayMs: 3000000, day: '2026-11-29' }));
+    await assertFails(setDoc(totals, { ...base, dayMs: 3000001, day: '2026-11-29' }));
+    await assertFails(setDoc(totals, { ...base, dayMs: -1, day: '2026-11-29' }));
+    await assertFails(setDoc(totals, { ...base, dayMs: 0, day: 'today' }));
+  });
+
   test('totals only grow, a stretch at a time, and hours become points in the same write', async () => {
     const totals = (uid) => doc(db(uid), `couples/c1/focusTotals/${uid}`);
     await assertSucceeds(setDoc(totals('alice'), { totalMs: 3000000, weekMs: 3000000, weekStart: '2026-11-23', pointHours: 0 }));

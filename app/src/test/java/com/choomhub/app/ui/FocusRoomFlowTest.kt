@@ -3,11 +3,14 @@ package com.choomhub.app.ui
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import com.choomhub.app.feature.focus.LAPTOP_DIM_MS
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -180,6 +183,113 @@ class FocusRoomFlowTest {
         composeRule.onNodeWithTag("focus_room_art").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 49f / 120f, width * 52f / 120f)) }
         composeRule.waitForIdle()
         assertTrue(focus.room.value.cat != null)
+    }
+
+    /** Rook has the left desk; its laptop is at room x 34, just above the desk top. */
+    private fun tapMyLaptop() {
+        composeRule.onNodeWithTag("focus_room_art").performTouchInput {
+            val unit = width / 120f
+            val mid = ((height / unit).toInt() - 188) / 2
+            click(androidx.compose.ui.geometry.Offset((34 - 4) * unit, (124 + mid + 2) * unit))
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun yourLaptopOpensTheQuietScreenAndBack() {
+        enterRoom()
+        capture("focus_room_laptop_hint")
+        tapMyLaptop()
+        composeRule.onNodeWithTag("focus_laptop").assertIsDisplayed()
+        capture("focus_laptop")
+        composeRule.onNodeWithTag("laptop_timer").assertIsDisplayed()
+        composeRule.onNodeWithTag("laptop_partner").assertTextContains("WREN ISN'T IN THE ROOM")
+        composeRule.onNodeWithTag("laptop_dimmed").assertDoesNotExist()
+        composeRule.onNodeWithTag("laptop_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("screen_focus_room").assertIsDisplayed()
+        composeRule.onNodeWithTag("focus_laptop").assertDoesNotExist()
+    }
+
+    @Test
+    fun aBreakFromTheLaptopGoesToTheRoomAndComesBackToIt() {
+        enterRoom()
+        tapMyLaptop()
+        composeRule.onNodeWithTag("laptop_break").performClick()
+        composeRule.onNodeWithTag("break_10").performClick()
+        composeRule.waitForIdle()
+        assertEquals(FocusState.OnBreak, focus.room.value.me.state)
+        composeRule.onNodeWithTag("screen_focus_room").assertIsDisplayed()
+        composeRule.onNodeWithTag("focus_resume").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("focus_laptop").assertIsDisplayed()
+    }
+
+    @Test
+    fun theLaptopCanOpenAsYouSitDown() {
+        enterRoom()
+        tapMyLaptop()
+        composeRule.onNodeWithTag("laptop_settings").performClick()
+        composeRule.onNodeWithTag("setting_open_on_sit").assertTextContains("OFF")
+        composeRule.onNodeWithTag("setting_open_on_sit").performClick()
+        composeRule.onNodeWithTag("goal_more").performClick()
+        capture("focus_laptop_settings", dialog = true)
+        composeRule.onNodeWithTag("settings_done").performClick()
+        composeRule.onNodeWithText("/ 4 H", substring = true).assertExists()
+        composeRule.onNodeWithTag("laptop_back").performClick()
+        composeRule.waitForIdle()
+        // A break from the room, then back: the laptop opens by itself now.
+        composeRule.onNodeWithTag("focus_break").performClick()
+        composeRule.onNodeWithTag("break_5").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("focus_resume").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("focus_laptop").assertIsDisplayed()
+    }
+
+    @Test
+    fun whatYoureFocusingOnIsSavedForThemToSee() {
+        enterRoom()
+        focus.room.update { it.copy(partner = FocusSession(FocusState.Focusing, 0, Instant.now().minusSeconds(600), focusingOn = "rocks")) }
+        tapMyLaptop()
+        composeRule.onNodeWithTag("laptop_together").assertIsDisplayed()
+        composeRule.onNodeWithTag("laptop_focusing_on").performClick()
+        composeRule.onNodeWithTag("focusing_on_input").performTextInput("chapter 3")
+        capture("focus_laptop_focusing_on", dialog = true)
+        composeRule.onNodeWithTag("focusing_on_save").performClick()
+        composeRule.waitForIdle()
+        assertEquals("chapter 3", focus.room.value.me.focusingOn)
+        capture("focus_laptop_together")
+    }
+
+    @Test
+    fun soundIsOffUntilYouPickOne() {
+        enterRoom()
+        composeRule.onNodeWithTag("focus_sound").assertTextContains("♪ SOUND: OFF")
+        tapMyLaptop()
+        composeRule.onNodeWithTag("laptop_sound").performClick()
+        composeRule.onNodeWithTag("focus_sound_bank").assertIsDisplayed()
+        composeRule.onNodeWithTag("sound_waves").performClick()
+        capture("focus_sound_bank", dialog = true)
+        composeRule.onNodeWithTag("sound_off").performClick()
+        composeRule.onNodeWithTag("sound_done").performClick()
+        composeRule.onNodeWithTag("laptop_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("focus_sound").assertTextContains("♪ SOUND: OFF")
+    }
+
+    @Test
+    fun theLaptopDimsWhenLeftAloneAndATapWakesIt() {
+        enterRoom()
+        tapMyLaptop()
+        composeRule.mainClock.advanceTimeBy(LAPTOP_DIM_MS + 1_000)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("laptop_dimmed").assertExists()
+        // The waking tap doesn't press what's under it.
+        composeRule.onNodeWithTag("laptop_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("laptop_dimmed").assertDoesNotExist()
+        composeRule.onNodeWithTag("focus_laptop").assertIsDisplayed()
     }
 
     @Test

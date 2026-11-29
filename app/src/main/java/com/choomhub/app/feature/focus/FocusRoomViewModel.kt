@@ -1,6 +1,7 @@
 package com.choomhub.app.feature.focus
 
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,6 +21,7 @@ import com.choomhub.app.domain.model.PointsRole
 import com.choomhub.app.domain.model.PushEvent
 import com.choomhub.app.domain.repository.FocusRepository
 import com.choomhub.app.domain.repository.Notifier
+import com.choomhub.app.domain.repository.PointsRepository
 import com.choomhub.app.domain.repository.ProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -27,6 +29,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -48,6 +52,7 @@ data class FocusRoomUi(
     val jam: JamLink? = null,
     /** What leaving now would come to (for the "leave?" pop-up). */
     val summary: SessionSummary? = null,
+    val laptop: LaptopUi = LaptopUi(),
 ) {
     val partnerInRoom: Boolean get() = partner.state != FocusState.Away
 }
@@ -65,6 +70,7 @@ internal fun roomScene(room: FocusRoomData, names: CoupleNames, now: Instant, to
         together = room.me.state == FocusState.Focusing && room.partner.state == FocusState.Focusing,
         jam = room.jam != null,
         catOuting = room.cat,
+        myDeskLeft = iAmHim.takeIf { room.me.state == FocusState.Focusing },
     )
 }
 
@@ -94,20 +100,27 @@ private fun person(name: String, s: FocusSession, totals: FocusTotals, now: Inst
 class FocusRoomViewModel @Inject constructor(
     private val repository: FocusRepository,
     profileRepository: ProfileRepository,
+    pointsRepository: PointsRepository,
     ticker: SecondTicker,
     private val controller: FocusController,
     private val notifier: Notifier,
     private val sound: AmbientSound,
+    private val prefs: FocusPrefs,
     private val dnd: DoNotDisturb,
     private val clock: Clock,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
+    private val laptopSettings = combine(prefs.goalHours, prefs.breakNudge) { goal, nudge -> goal to nudge }
+
     val state: StateFlow<FocusRoomUi> = combine(
         repository.observeRoom(),
         profileRepository.observeNames(),
+        pointsRepository.observeAwards().onStart { emit(emptyList()) },
+        laptopSettings,
         ticker.ticks().onStart { emit(clock.instant()) },
-    ) { room, names, now ->
+    ) { room, names, awards, (goal, nudge), now ->
+        val local = now.atZone(clock.zone)
         FocusRoomUi(
             loaded = true,
             scene = roomScene(room, names, now, LocalDate.now(clock)),
@@ -117,18 +130,32 @@ class FocusRoomViewModel @Inject constructor(
             myBreakLeftMs = FocusRules.breakLeftMs(room.me, now),
             jam = room.jam,
             summary = FocusRules.summary(room.me, room.myTotals, now, room.rate.rate),
+            laptop = laptopUi(room, names, awards, goal, nudge, now, local.toLocalDate(), local.toLocalTime(), DateFormat.is24HourFormat(context)),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FocusRoomUi())
 
-    val soundOn: StateFlow<Boolean> = sound.enabled
+    val soundKind: StateFlow<AmbientKind?> = sound.kind
+    val volume: StateFlow<Float> = sound.volume
+
+    val goalHours: StateFlow<Int> = prefs.goalHours
+    val breakNudge: StateFlow<Boolean> = prefs.breakNudge
+    val laptopOnSit: StateFlow<Boolean> = prefs.laptopOnSit
+
+    private val _laptopOpen = MutableStateFlow(false)
+
+    /** Whether you've opened your laptop (the quiet screen); only while you're at your desk. */
+    val laptopOpen: StateFlow<Boolean> = _laptopOpen
+
+    /** You took a break from the laptop: it opens again when you're back at your desk. */
+    private var backToLaptop = false
 
     private val _dndAllowed = MutableStateFlow(dnd.isAllowed)
     val dndAllowed: StateFlow<Boolean> = _dndAllowed
 
-    private val prefs get() = context.getSharedPreferences("focus_room", Context.MODE_PRIVATE)
+    private val roomPrefs get() = context.getSharedPreferences("focus_room", Context.MODE_PRIVATE)
 
     /** Ask about Do Not Disturb once, the first time you come in without it allowed. */
-    val askAboutDnd = MutableStateFlow(!dnd.isAllowed && !prefs.getBoolean(KEY_ASKED_DND, false))
+    val askAboutDnd = MutableStateFlow(!dnd.isAllowed && !roomPrefs.getBoolean(KEY_ASKED_DND, false))
 
     /** The break end you've already dealt with in the app (so its pop-up doesn't come back). */
     val dismissedBreakEnd = MutableStateFlow<Instant?>(null)
@@ -139,11 +166,33 @@ class FocusRoomViewModel @Inject constructor(
             val me = repository.observeRoom().first().me
             if (me.state == FocusState.Away) controller.enter() else controller.sync(me)
         }
+        // The laptop shuts when you get up, and opens as you sit down if you asked it to (or
+        // after a break you took from it).
+        viewModelScope.launch {
+            var last: FocusState? = null
+            repository.observeRoom().map { it.me.state }.distinctUntilChanged().collect { now ->
+                when {
+                    now != FocusState.Focusing -> _laptopOpen.value = false
+                    last == FocusState.OnBreak && backToLaptop -> _laptopOpen.value = true
+                    last != FocusState.Focusing && prefs.laptopOnSit.value -> _laptopOpen.value = true
+                }
+                if (now == FocusState.Focusing) backToLaptop = false
+                last = now
+            }
+        }
+    }
+
+    fun openLaptop() {
+        if (state.value.me.state == FocusState.Focusing) _laptopOpen.value = true
+    }
+
+    fun closeLaptop() {
+        _laptopOpen.value = false
     }
 
     fun dndAsked() {
         askAboutDnd.value = false
-        prefs.edit { putBoolean(KEY_ASKED_DND, true) }
+        roomPrefs.edit { putBoolean(KEY_ASKED_DND, true) }
     }
 
     fun dndSettingsIntent() = dnd.settingsIntent()
@@ -152,18 +201,29 @@ class FocusRoomViewModel @Inject constructor(
     fun onResume() {
         _dndAllowed.value = dnd.isAllowed
         viewModelScope.launch { controller.sync() }
-        if (soundOn.value) sound.start()
+        sound.start()
     }
 
     fun onPause() = sound.stop()
 
-    fun toggleSound() {
-        val on = !sound.enabled.value
-        sound.setEnabled(on)
-        if (on) sound.start()
-    }
+    /** Picks a sound (null: silence); it plays straight away, since the room is on screen. */
+    fun chooseSound(kind: AmbientKind?) = sound.choose(kind, play = true)
 
-    fun takeBreak(minutes: Int) = viewModelScope.launch { controller.startBreak(minutes) }
+    fun setVolume(v: Float) = sound.setVolume(v)
+
+    fun setGoalHours(hours: Int) = prefs.setGoalHours(hours)
+
+    fun setBreakNudge(on: Boolean) = prefs.setBreakNudge(on)
+
+    fun setLaptopOnSit(on: Boolean) = prefs.setLaptopOnSit(on)
+
+    fun setFocusingOn(text: String) = viewModelScope.launch { controller.setFocusingOn(text) }
+
+    fun takeBreak(minutes: Int) {
+        backToLaptop = _laptopOpen.value
+        _laptopOpen.value = false
+        viewModelScope.launch { controller.startBreak(minutes) }
+    }
 
     fun extendBreak(minutes: Int) {
         dismissedBreakEnd.value = null

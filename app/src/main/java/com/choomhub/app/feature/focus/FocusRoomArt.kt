@@ -64,6 +64,8 @@ data class RoomScene(
     val together: Boolean,
     val jam: Boolean = false,
     val catOuting: CatOuting? = null,
+    /** Your desk while you're sitting at it (true: the left one); its laptop shows a tap-to-open hint. */
+    val myDeskLeft: Boolean? = null,
 )
 
 /** Where the cat is. */
@@ -110,6 +112,7 @@ internal val RECORD_PLAYER_BOUNDS = android.graphics.Rect(5, 50, 30, 84)
 internal sealed interface RoomTap {
     data object Cat : RoomTap
     data object RecordPlayer : RoomTap
+    data object Laptop : RoomTap
     data class Egg(val id: String) : RoomTap
 }
 
@@ -125,6 +128,7 @@ fun FocusRoomArt(
     rows: Int = BASE_H,
     onRecordPlayer: () -> Unit = {},
     onCat: () -> Unit = {},
+    onLaptop: () -> Unit = {},
 ) {
     val sky = LocalSkyPhase.current
     val animate = LocalAmbientMotionEnabled.current
@@ -158,6 +162,7 @@ fun FocusRoomArt(
                     when (val hit = painter.hit(x, y, currentScene, System.currentTimeMillis())) {
                         RoomTap.Cat -> onCat()
                         RoomTap.RecordPlayer -> onRecordPlayer()
+                        RoomTap.Laptop -> onLaptop()
                         is RoomTap.Egg -> if (hit.id == "lamp") lampOff = !lampOff else effects[hit.id] = System.currentTimeMillis()
                         null -> Unit
                     }
@@ -479,7 +484,7 @@ private val FLAMES = listOf(
 // ---------------------------------------------------------------------------------------------
 // A 3×5 pixel font for the TV and the scoreboard.
 
-private val GLYPHS: Map<Char, List<String>> = mapOf(
+internal val GLYPHS: Map<Char, List<String>> = mapOf(
     '0' to listOf("###", "#.#", "#.#", "#.#", "###"),
     '1' to listOf(".#.", "##.", ".#.", ".#.", "###"),
     '2' to listOf("##.", "..#", ".#.", "#..", "###"),
@@ -521,6 +526,18 @@ private val GLYPHS: Map<Char, List<String>> = mapOf(
     '/' to listOf("..#", "..#", ".#.", "#..", "#.."),
     '+' to listOf("...", ".#.", "###", ".#.", "..."),
     '-' to listOf("...", "...", "###", "...", "..."),
+    '<' to listOf("..#", ".#.", "#..", ".#.", "..#"),
+    '>' to listOf("#..", ".#.", "..#", ".#.", "#.."),
+    '\'' to listOf("#", "#", ".", ".", "."),
+    ',' to listOf(".", ".", ".", "#", "#"),
+    '!' to listOf("#", "#", "#", ".", "#"),
+    '?' to listOf("##.", "..#", ".#.", "...", ".#."),
+    '(' to listOf(".#", "#.", "#.", "#.", ".#"),
+    ')' to listOf("#.", ".#", ".#", ".#", "#."),
+    '%' to listOf("#.#", "..#", ".#.", "#..", "#.#"),
+    '·' to listOf(".", ".", "#", ".", "."),
+    '♪' to listOf(".##", ".#.", ".#.", "##.", "##."),
+    '≡' to listOf("###", "...", "###", "...", "###"),
     ' ' to listOf(".", ".", ".", ".", "."),
 )
 
@@ -629,8 +646,8 @@ private class PixelPainter(private val bitmap: Bitmap, private val rows: Int) {
         if (scene.her.spot == Spot.Beanbag) lounger(BEAN_HER_X, his = false, catOnLap = cat == CatSpot.HerLap, frame = frame)
         if (scene.him.spot == Spot.Beanbag && scene.her.spot == Spot.Beanbag) holdHands()
         catBed(cat == CatSpot.Bed, frame)
-        desk(left = true, here = scene.him.spot == Spot.Desk, frame = frame)
-        desk(left = false, here = scene.her.spot == Spot.Desk, frame = frame)
+        desk(left = true, here = scene.him.spot == Spot.Desk, frame = frame, hint = scene.myDeskLeft == true)
+        desk(left = false, here = scene.her.spot == Spot.Desk, frame = frame, hint = scene.myDeskLeft == false)
         plant(frame)
         extras(frame)
         catCorner(frame)
@@ -734,6 +751,10 @@ private class PixelPainter(private val bitmap: Bitmap, private val rows: Int) {
         if (cat == CatSpot.HisLap && inside(BEAN_HIM_X - 6, BEAN_Y - 6, 12, 10)) return RoomTap.Egg("lap")
         if (cat == CatSpot.HerLap && inside(BEAN_HER_X - 6, BEAN_Y - 6, 12, 10)) return RoomTap.Egg("lap")
         if (RECORD_PLAYER_BOUNDS.contains(x, y)) return RoomTap.RecordPlayer
+        scene.myDeskLeft?.let { left ->
+            val cx = (if (left) 12 else 72) + 22
+            if (inside(cx - 11, DESK_Y + mid - 22, 22, 30)) return RoomTap.Laptop
+        }
         val eggs = listOf(
             "window" to intArrayOf(6, 3, 25, 31),
             "board" to intArrayOf(32, 3, 23, 35),
@@ -1178,7 +1199,7 @@ private class PixelPainter(private val bitmap: Bitmap, private val rows: Int) {
     }
 
     /** Desk with its chair behind it; whoever sits there faces you over their laptop. */
-    private fun desk(left: Boolean, here: Boolean, frame: Int) {
+    private fun desk(left: Boolean, here: Boolean, frame: Int, hint: Boolean) {
         val x0 = if (left) 12 else 72
         val y0 = DESK_Y + mid
         val w = 44
@@ -1199,6 +1220,7 @@ private class PixelPainter(private val bitmap: Bitmap, private val rows: Int) {
             rect(cx - 7, y0 - 1, 14, 8, P.LAPTOP)
             hline(cx - 7, y0 - 1, 14, P.LAPTOP_LIT)
             px(cx, y0 + 3, P.LAVENDER); px(cx - 1, y0 + 2, P.LAVENDER); px(cx - 1, y0 + 4, P.LAVENDER)
+            if (hint) laptopHint(cx, y0, frame)
         } else {
             rect(cx - 7, y0 + 3, 14, 6, P.LAPTOP)
             hline(cx - 7, y0 + 3, 14, P.LAPTOP_LIT)
@@ -1235,6 +1257,21 @@ private class PixelPainter(private val bitmap: Bitmap, private val rows: Int) {
             px(x0 + w - 12, y0 + 5, P.INK)
             rect(x0 + w - 20, y0 + 2, 3, 2, 0xFF8C6F5E.toInt())
         }
+    }
+
+    /** Your own laptop: its edge glows and a little arrow bobs over it, to say it opens. */
+    private fun laptopHint(cx: Int, y0: Int, frame: Int) {
+        val glow = if (frame % 8 < 4) P.AMETHYST_LIT else P.AMETHYST
+        hline(cx - 7, y0 - 1, 14, glow)
+        vline(cx - 7, y0 - 1, 8, glow)
+        vline(cx + 6, y0 - 1, 8, glow)
+        val bob = if (frame % 6 < 3) 0 else 1
+        val ax = cx + 10
+        val ay = y0 - 9 + bob
+        hline(ax - 2, ay, 5, P.INK)
+        hline(ax - 2, ay + 1, 5, P.AMETHYST_LIT)
+        hline(ax - 1, ay + 2, 3, P.AMETHYST_LIT)
+        px(ax, ay + 3, P.AMETHYST_LIT)
     }
 
     private fun plant(frame: Int) {

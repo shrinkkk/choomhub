@@ -10,6 +10,7 @@ import com.choomhub.app.domain.model.FocusRules
 import com.choomhub.app.domain.model.FocusSession
 import com.choomhub.app.domain.model.FocusState
 import com.choomhub.app.domain.model.FocusTotals
+import com.choomhub.app.domain.model.PointAward
 import com.choomhub.app.domain.model.PointsRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,6 +50,43 @@ class FocusRulesTest {
         assertEquals(LocalDate.of(2026, 11, 23), left.totals.weekStart)
         assertEquals(FocusState.Away, left.session.state)
         assertEquals(0L, FocusTotals(weekMs = 5, weekStart = LocalDate.of(2026, 11, 16)).weekMsAt(wed))
+    }
+
+    @Test
+    fun todayStartsAfreshEachDayAndCountsTheStretchInProgress() {
+        val s = FocusSession(FocusState.Focusing, 0, t0)
+        val yesterday = FocusTotals(totalMs = mins(600), dayMs = mins(90), day = wed.minusDays(1))
+        val left = FocusRules.leave(s, yesterday, t0.plusSeconds(1800), wed)
+        assertEquals(mins(30), left.totals.dayMs)
+        assertEquals(wed, left.totals.day)
+        val again = FocusRules.leave(s, left.totals, t0.plusSeconds(600), wed)
+        assertEquals(mins(40), again.totals.dayMs)
+        // Live: what's banked today plus the stretch so far.
+        assertEquals(mins(70), FocusRules.todayMs(s, again.totals, t0.plusSeconds(1800), wed))
+        assertEquals(mins(30), FocusRules.todayMs(s, again.totals, t0.plusSeconds(1800), wed.plusDays(1)))
+    }
+
+    @Test
+    fun whatYoureFocusingOnIsOneTidyLineThatStaysForNextTime() {
+        assertEquals("ch 3 notes", FocusRules.cleanFocusingOn("  ch 3\n  notes "))
+        assertNull(FocusRules.cleanFocusingOn("   "))
+        assertEquals(FocusRules.MAX_FOCUSING_ON, FocusRules.cleanFocusingOn("x".repeat(80))!!.length)
+        val s = FocusRules.setFocusingOn(FocusSession(FocusState.Focusing, 0, t0), FocusTotals(), "thesis").session
+        val left = FocusRules.leave(s, FocusTotals(), t0.plusSeconds(60), wed).session
+        assertEquals("thesis", left.focusingOn)
+        assertEquals("thesis", FocusRules.enter(left, FocusTotals(), t0.plusSeconds(120)).session.focusingOn)
+    }
+
+    @Test
+    fun togetherSoFarCountsTheOverlapInProgress() {
+        val me = FocusSession(FocusState.Focusing, 0, t0)
+        val them = FocusSession(FocusState.Focusing, 0, t0.plusSeconds(600))
+        val totals = FocusTotals(totalMs = mins(100), togetherMs = mins(50))
+        val now = t0.plusSeconds(1800)
+        assertEquals(mins(70), FocusRules.togetherSoFarMs(me, totals, them, now))
+        assertEquals(mins(50), FocusRules.toNextBonusMs(mins(70)))
+        assertEquals(mins(50), FocusRules.togetherSoFarMs(FocusSession(), totals, them, now))
+        assertEquals(0.25f, FocusRules.pointProgress(mins(45)), 0.001f)
     }
 
     @Test
@@ -172,8 +210,51 @@ class FocusRulesTest {
     }
 
     @Test
-    fun fireAndRainStayInRange() {
-        val synth = FireAndRain(Random(1))
-        repeat(50_000) { val v = synth.next(); assertTrue(v in -1f..1f) }
+    fun everySoundStaysInRangeAndIsHeard() {
+        AmbientKind.entries.forEach { kind ->
+            val synth = kind.synth(Random(1))
+            var loudest = 0f
+            repeat(300_000) {
+                val v = synth.next()
+                assertTrue("$kind out of range", v in -1f..1f)
+                loudest = maxOf(loudest, kotlin.math.abs(v))
+            }
+            assertTrue("$kind is silent", loudest > 0.05f)
+        }
+    }
+
+    @Test
+    fun theLaptopSaysHowYouBothAreDoing() {
+        val now = t0.plusSeconds(3000)
+        val room = FocusRoomData(
+            me = FocusSession(FocusState.Focusing, 0, t0, focusingOn = "thesis"),
+            partner = FocusSession(FocusState.Focusing, 0, t0.plusSeconds(600)),
+            myTotals = FocusTotals(totalMs = mins(30), dayMs = mins(30), day = wed),
+            partnerTotals = FocusTotals(totalMs = mins(200), dayMs = mins(60), day = wed),
+        )
+        val names = CoupleNames(partnerName = "Wren", myName = "Rook", myRole = PointsRole.GoodBoy)
+        val awards = listOf(
+            PointAward("a", toMe = true, amount = 2, reason = FocusRules.POINTS_REASON, at = t0),
+            PointAward("b", toMe = true, amount = 5, reason = "being lovely", at = t0),
+            PointAward("c", toMe = false, amount = 3, reason = FocusRules.POINTS_REASON, at = t0),
+        )
+        val ui = laptopUi(room, names, awards, goalHours = 3, breakNudge = true, now, wed, java.time.LocalTime.of(22, 5), is24Hour = false)
+        assertEquals("10:05 PM", ui.clock)
+        assertEquals("thesis", ui.focusingOn)
+        // 30 banked + 50 now = 80 minutes: the next point is 40 minutes off.
+        assertEquals("40 MIN TO YOUR NEXT POINT", ui.nextPoint)
+        assertEquals("WREN IS FOCUSING TOO · 0:40:00", ui.partnerLine)
+        assertEquals("TOGETHER 40 MIN · BONUS IN 20 MIN", ui.togetherLine)
+        assertEquals(listOf("1.3", "1.7"), ui.scores[0].let { listOf(it.mine, it.theirs) })
+        assertEquals(listOf("2", "3"), ui.scores[2].let { listOf(it.mine, it.theirs) })
+        assertEquals("TODAY'S GOAL · 1.3 / 3 H", ui.goalLine)
+        assertEquals("50 MIN WITHOUT A BREAK · MAYBE STRETCH", ui.nudge)
+        // They step away: no together line, and the nudge stays off unless it's asked for.
+        val alone = laptopUi(room.copy(partner = FocusSession()), names, awards, 1, breakNudge = false, now, wed, java.time.LocalTime.of(9, 0), is24Hour = true)
+        assertEquals("09:00", alone.clock)
+        assertEquals("WREN ISN'T IN THE ROOM", alone.partnerLine)
+        assertNull(alone.togetherLine)
+        assertNull(alone.nudge)
+        assertEquals("GOAL MET · 1.3 / 1 H", alone.goalLine)
     }
 }

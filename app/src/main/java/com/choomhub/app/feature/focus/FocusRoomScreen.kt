@@ -3,6 +3,7 @@ package com.choomhub.app.feature.focus
 import com.choomhub.app.core.designsystem.component.OneLineText
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -66,7 +67,9 @@ fun NavGraphBuilder.focusRoomScreen(contentPadding: PaddingValues, onLeft: () ->
 @Composable
 fun FocusRoomScreen(contentPadding: PaddingValues, onLeft: () -> Unit, viewModel: FocusRoomViewModel = hiltViewModel()) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
-    val soundOn by viewModel.soundOn.collectAsStateWithLifecycle()
+    val soundKind by viewModel.soundKind.collectAsStateWithLifecycle()
+    val volume by viewModel.volume.collectAsStateWithLifecycle()
+    val laptopOpen by viewModel.laptopOpen.collectAsStateWithLifecycle()
     val dndAllowed by viewModel.dndAllowed.collectAsStateWithLifecycle()
     val askDnd by viewModel.askAboutDnd.collectAsStateWithLifecycle()
     val dismissedEnd by viewModel.dismissedBreakEnd.collectAsStateWithLifecycle()
@@ -75,6 +78,9 @@ fun FocusRoomScreen(contentPadding: PaddingValues, onLeft: () -> Unit, viewModel
     var pickingBreak by rememberSaveable { mutableStateOf(false) }
     var showingJam by rememberSaveable { mutableStateOf(false) }
     var confirmingLeave by rememberSaveable { mutableStateOf(false) }
+    var choosingSound by rememberSaveable { mutableStateOf(false) }
+    var laptopSettings by rememberSaveable { mutableStateOf(false) }
+    var editingFocusingOn by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
@@ -152,6 +158,44 @@ fun FocusRoomScreen(contentPadding: PaddingValues, onLeft: () -> Unit, viewModel
         )
     }
 
+    if (choosingSound) {
+        SoundBankPanel(soundKind, volume, viewModel::chooseSound, viewModel::setVolume, onDismiss = { choosingSound = false })
+    }
+
+    if (laptopSettings) {
+        val goal by viewModel.goalHours.collectAsStateWithLifecycle()
+        val nudge by viewModel.breakNudge.collectAsStateWithLifecycle()
+        val onSit by viewModel.laptopOnSit.collectAsStateWithLifecycle()
+        LaptopSettingsPanel(
+            goalHours = goal,
+            breakNudge = nudge,
+            openOnSit = onSit,
+            onGoal = viewModel::setGoalHours,
+            onBreakNudge = viewModel::setBreakNudge,
+            onOpenOnSit = viewModel::setLaptopOnSit,
+            onDismiss = { laptopSettings = false },
+        )
+    }
+
+    if (editingFocusingOn) {
+        FocusingOnPanel(ui.me.focusingOn, ui.partnerName, onSave = { viewModel.setFocusingOn(it) }, onDismiss = { editingFocusingOn = false })
+    }
+
+    if (laptopOpen) {
+        BackHandler(onBack = viewModel::closeLaptop)
+        LaptopScreen(
+            ui = ui.laptop,
+            soundKind = soundKind,
+            onBack = viewModel::closeLaptop,
+            onBreak = { pickingBreak = true },
+            onSound = { choosingSound = true },
+            onSettings = { laptopSettings = true },
+            onFocusingOn = { editingFocusingOn = true },
+            modifier = Modifier.padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
+        )
+        return
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -171,8 +215,9 @@ fun FocusRoomScreen(contentPadding: PaddingValues, onLeft: () -> Unit, viewModel
                 ChoomHubSecondaryButton(text = "Leave", onClick = { confirmingLeave = true }, modifier = Modifier.testTag("focus_leave"))
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = viewModel::toggleSound, modifier = Modifier.testTag("focus_sound")) {
-                    OneLineText(if (soundOn) "♪ FIRE + RAIN: ON" else "♪ FIRE + RAIN: OFF", ChoomHubTextStyles.Eyebrow, color = colors.textSecondary)
+                TextButton(onClick = { choosingSound = true }, modifier = Modifier.testTag("focus_sound")) {
+                    val kind = soundKind
+                    OneLineText(if (kind == null) "♪ SOUND: OFF" else "♪ ${kind.label.uppercase()}", ChoomHubTextStyles.Eyebrow, color = colors.textSecondary)
                 }
                 if (!dndAllowed) {
                     TextButton(onClick = openDndSettings, modifier = Modifier.testTag("focus_dnd_allow")) {
@@ -195,6 +240,7 @@ fun FocusRoomScreen(contentPadding: PaddingValues, onLeft: () -> Unit, viewModel
                 rows = rows,
                 onRecordPlayer = { showingJam = true },
                 onCat = viewModel::sendCat,
+                onLaptop = viewModel::openLaptop,
             )
         }
     }

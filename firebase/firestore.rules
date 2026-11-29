@@ -21,8 +21,8 @@ rules_version = '2';
 //   couples/{coupleId}/snaps/{id}/image/full -> { data }            the full JPEG
 //   couples/{coupleId}/collections/{id} -> { name, createdBy, createdAt, cover?, deleteAskedBy? }  Memory Lane; cover is a snap id
 //   couples/{coupleId}/points/{id}     -> { from, to, amount (±1..10), reason, at }  append-only points ledger
-//   couples/{coupleId}/focus/{uid}     -> { state, bankedMs, focusSince, breakEndsAt, updatedAt }  focus room session
-//   couples/{coupleId}/focusTotals/{uid} -> { totalMs, weekMs, weekStart, pointHours, togetherMs?, togetherHours? }  focus hours so far
+//   couples/{coupleId}/focus/{uid}     -> { state, bankedMs, focusSince, breakEndsAt, focusingOn?, updatedAt }  focus room session
+//   couples/{coupleId}/focusTotals/{uid} -> { totalMs, weekMs, weekStart, dayMs?, day?, pointHours, togetherMs?, togetherHours? }  focus hours so far
 //   couples/{coupleId}/shared/focusRate -> { rate, proposed?, proposedBy?, at }  points per focus hour, agreed by both
 //   couples/{coupleId}/bounties/{id}   -> { task, reward 1-20, due, by, status: open|claimed|paid, at, claimedAt?, paidAt? }
 //   couples/{coupleId}/records/{id}    -> { trackId, kind?, title, artist?, cover?, by, sentAt, rating?, ratedAt? }  the record shelf (trackId is the album's or playlist's id for those)
@@ -440,7 +440,9 @@ service cloud.firestore {
       match /focus/{uid} {
         allow read: if isMember(coupleId);
         allow create, update: if isMember(coupleId) && self() == uid
-          && request.resource.data.keys().hasOnly(['state', 'bankedMs', 'focusSince', 'breakEndsAt', 'breakMs', 'breakSince', 'startTotalMs', 'recent', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['state', 'bankedMs', 'focusSince', 'breakEndsAt', 'breakMs', 'breakSince', 'startTotalMs', 'recent', 'focusingOn', 'updatedAt'])
+          && (request.resource.data.get('focusingOn', null) == null
+              || (request.resource.data.focusingOn is string && request.resource.data.focusingOn.size() >= 1 && request.resource.data.focusingOn.size() <= 40))
           && (request.resource.data.get('recent', []) is list && request.resource.data.get('recent', []).size() <= 6)
           && request.resource.data.state in ['away', 'focus', 'break']
           && request.resource.data.bankedMs is int
@@ -458,7 +460,11 @@ service cloud.firestore {
       match /focusTotals/{uid} {
         allow read: if isMember(coupleId);
         allow create, update: if isMember(coupleId) && self() == uid
-          && request.resource.data.keys().hasOnly(['totalMs', 'weekMs', 'weekStart', 'pointHours', 'togetherMs', 'togetherHours'])
+          && request.resource.data.keys().hasOnly(['totalMs', 'weekMs', 'weekStart', 'dayMs', 'day', 'pointHours', 'togetherMs', 'togetherHours'])
+          && request.resource.data.get('dayMs', 0) is int && request.resource.data.get('dayMs', 0) >= 0
+          && request.resource.data.get('dayMs', 0) <= request.resource.data.totalMs
+          && (request.resource.data.get('day', null) == null
+              || (request.resource.data.day is string && request.resource.data.day.size() == 10))
           && request.resource.data.get('togetherMs', 0) is int && request.resource.data.get('togetherMs', 0) >= 0
           && request.resource.data.get('togetherMs', 0) <= request.resource.data.totalMs
           && request.resource.data.get('togetherHours', 0) is int

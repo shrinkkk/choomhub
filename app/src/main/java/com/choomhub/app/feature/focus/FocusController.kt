@@ -79,6 +79,11 @@ class FocusController @Inject constructor(
         sync(change.session)
     }
 
+    /** What you're working on: shown on your laptop, and to them. */
+    suspend fun setFocusingOn(text: String) {
+        change { s, t, _ -> FocusRules.setFocusingOn(s, t, text) }
+    }
+
     suspend fun nudge() = notifier.notifyPartner(PushEvent.FocusNudge)
 
     /** Brings Do Not Disturb, the notification and the alarm in line with [session] (e.g. after a restart). */

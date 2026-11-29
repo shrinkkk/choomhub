@@ -41,6 +41,8 @@ data class FocusSession(
      * work out how much of its own focus overlapped with yours (together time).
      */
     val recent: List<LongRange> = emptyList(),
+    /** What you said you're working on (they see it too); kept between sessions. */
+    val focusingOn: String? = null,
 )
 
 /** What a session came to, shown before you leave. */
@@ -53,11 +55,16 @@ data class SessionSummary(
     val toNextPointMs: Long,
 )
 
-/** Someone's focus totals. [weekMs] belongs to the week starting [weekStart] (a Monday). */
+/**
+ * Someone's focus totals. [weekMs] belongs to the week starting [weekStart] (a Monday), and
+ * [dayMs] to the day [day].
+ */
 data class FocusTotals(
     val totalMs: Long = 0,
     val weekMs: Long = 0,
     val weekStart: LocalDate? = null,
+    val dayMs: Long = 0,
+    val day: LocalDate? = null,
     /** Whole hours already turned into points. */
     val pointHours: Int = 0,
     /** Focus time while the other one was focusing too. Counted as well as [totalMs], for the bonus. */
@@ -66,6 +73,8 @@ data class FocusTotals(
     val togetherHours: Int = 0,
 ) {
     fun weekMsAt(today: LocalDate): Long = if (weekStart == FocusRules.weekStart(today)) weekMs else 0
+
+    fun dayMsAt(today: LocalDate): Long = if (day == today) dayMs else 0
 }
 
 /** A music-app jam link left in the record player. */
@@ -125,6 +134,15 @@ object FocusRules {
     /** Finished stretches kept for together time. */
     const val RECENT_STRETCHES = 6
 
+    const val MAX_FOCUSING_ON = 40
+
+    /** A daily goal, in whole hours. */
+    const val DEFAULT_GOAL_HOURS = 3
+    const val MAX_GOAL_HOURS = 12
+
+    /** A focus stretch this long without a break brings up the (optional) break nudge. */
+    val NUDGE_AFTER_MS: Long = Duration.ofMinutes(50).toMillis()
+
     /** How together time pays, in words for Settings. */
     fun rateRules(rate: Int): List<String> = if (rate == 0) {
         listOf("Focus hours don't earn points right now.", "Hours still count on the scoreboard, and for the cat's coins.")
@@ -157,9 +175,42 @@ object FocusRules {
     }
 
     fun enter(s: FocusSession, totals: FocusTotals, now: Instant): FocusChange = when (s.state) {
-        FocusState.Away -> FocusChange(FocusSession(FocusState.Focusing, 0, now, startTotalMs = totals.totalMs, recent = s.recent), totals, 0)
+        FocusState.Away -> FocusChange(
+            FocusSession(FocusState.Focusing, 0, now, startTotalMs = totals.totalMs, recent = s.recent, focusingOn = s.focusingOn),
+            totals,
+            0,
+        )
         else -> FocusChange(s, totals, 0)
     }
+
+    /** What you're working on, tidied to one short line; null when there's nothing to say. */
+    fun cleanFocusingOn(input: String): String? =
+        input.tidied().take(MAX_FOCUSING_ON).trim().takeIf { it.isNotEmpty() }
+
+    fun setFocusingOn(s: FocusSession, totals: FocusTotals, input: String): FocusChange =
+        FocusChange(s.copy(focusingOn = cleanFocusingOn(input)), totals, 0)
+
+    /** Today's focus so far, the stretch in progress included. */
+    fun todayMs(s: FocusSession, totals: FocusTotals, now: Instant, today: LocalDate): Long = totals.dayMsAt(today) + stretchMs(s, now)
+
+    /** This week's focus so far, the stretch in progress included. */
+    fun weekSoFarMs(s: FocusSession, totals: FocusTotals, now: Instant, today: LocalDate): Long = totals.weekMsAt(today) + stretchMs(s, now)
+
+    /**
+     * Together time so far (all of it, the current stretch included, while you're both
+     * focusing), and how long until the next whole hour of it pays the bonus.
+     */
+    fun togetherSoFarMs(s: FocusSession, totals: FocusTotals, partner: FocusSession, now: Instant): Long {
+        val stretch = stretchMs(s, now)
+        if (stretch <= 0) return totals.togetherMs
+        val end = now.toEpochMilli()
+        return totals.togetherMs + togetherMs(end - stretch, end, partner, now).coerceIn(0, stretch)
+    }
+
+    fun toNextBonusMs(togetherSoFarMs: Long): Long = HOUR - togetherSoFarMs % HOUR
+
+    /** How far through the hour to your next point you are (0..1). */
+    fun pointProgress(toNextPointMs: Long): Float = (1f - toNextPointMs.toFloat() / HOUR).coerceIn(0f, 1f)
 
     /** Breaks so far this session, including one in progress. */
     fun breakTotalMs(s: FocusSession, now: Instant): Long {
@@ -216,7 +267,7 @@ object FocusRules {
     fun leave(s: FocusSession, totals: FocusTotals, now: Instant, today: LocalDate, ctx: FocusContext = FocusContext()): FocusChange {
         val stretch = stretchMs(s, now)
         val banked = bank(totals, s, stretch, now, today, ctx)
-        return banked.copy(session = FocusSession(recent = remember(s, stretch, now)))
+        return banked.copy(session = FocusSession(recent = remember(s, stretch, now), focusingOn = s.focusingOn))
     }
 
     /** The stretch that just ended, added to the ones the other phone looks at. */
@@ -252,7 +303,14 @@ object FocusRules {
         val weekMs = (if (totals.weekStart == week) totals.weekMs else 0) + ms
         val end = now.toEpochMilli()
         val together = togetherMs(end - ms, end, ctx.partner, now).coerceIn(0, ms)
-        val next = totals.copy(totalMs = totals.totalMs + ms, weekMs = weekMs, weekStart = week, togetherMs = totals.togetherMs + together)
+        val next = totals.copy(
+            totalMs = totals.totalMs + ms,
+            weekMs = weekMs,
+            weekStart = week,
+            dayMs = totals.dayMsAt(today) + ms,
+            day = today,
+            togetherMs = totals.togetherMs + together,
+        )
         val due = ((next.totalMs / HOUR).toInt() - next.pointHours).coerceIn(0, 10)
         val dueTogether = ((next.togetherMs / HOUR).toInt() - next.togetherHours).coerceIn(0, 10)
         val rate = ctx.rate.coerceIn(0, MAX_RATE)
