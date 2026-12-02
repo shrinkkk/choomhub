@@ -103,7 +103,6 @@ class ShopViewModel @Inject constructor(
         }
         viewModelScope.launch { shop.buy(reward) }
         tell(ShopPush.Bought, reward.name)
-        _message.value = "Bought. It's in Yours until you use it."
         return true
     }
 
@@ -115,7 +114,7 @@ class ShopViewModel @Inject constructor(
 
     fun giveBack(purchase: Purchase) {
         viewModelScope.launch { shop.giveBack(purchase) }
-        _message.value = "Given back: ${purchase.price} points returned."
+        _message.value = "Returned: you got your ${purchase.price} points back."
     }
 
     fun markDone(purchase: Purchase) {
@@ -133,15 +132,45 @@ class ShopViewModel @Inject constructor(
         return null
     }
 
-    /** Suggests a new price; returns an error to show, or null when sent. */
-    fun suggestPrice(reward: Reward, priceInput: String): String? {
-        val price = ShopRules.parsePrice(priceInput).getOrElse { return it.message }
-        if (price == reward.price) return "That's already the price."
-        viewModelScope.launch { shop.propose(ProposalKind.Price, reward.id, null, price) }
-        tell(ShopPush.SuggestPrice, "${reward.name} · $price points")
-        _message.value = "Suggested. The price changes once ${state.value.partnerName} agrees."
+    /** Suggests new words and/or a new price for [reward]; returns an error to show, or null when sent. */
+    fun suggestEdit(reward: Reward, nameInput: String, priceInput: String): String? {
+        val (name, price) = ShopRules.edit(reward, nameInput, priceInput).getOrElse { return it.message }
+        viewModelScope.launch { shop.propose(ProposalKind.Edit, reward.id, name, price) }
+        tell(ShopPush.SuggestEdit, "${name ?: reward.name} · ${price ?: reward.price} points")
+        _message.value = "Suggested. It changes once ${state.value.partnerName} agrees."
         return null
     }
+
+    /**
+     * Answers their suggestion with a different offer (words and price), which replaces it and
+     * waits for their yes. Answering a "take it out" this way suggests keeping it, changed.
+     * Returns an error to show, or null when sent.
+     */
+    fun counter(proposal: ShopProposal, nameInput: String, priceInput: String): String? {
+        val ui = state.value
+        val (kind, rewardId, name, price) = if (proposal.kind == ProposalKind.Add) {
+            val name = ShopRules.cleanName(nameInput) ?: return "What's the reward?"
+            val price = ShopRules.parsePrice(priceInput).getOrElse { return it.message }
+            if (name == proposal.name && price == proposal.price) return "That's what they suggested. Agree to it instead."
+            Offer(ProposalKind.Add, null, name, price)
+        } else {
+            val reward = ui.catalogue.firstOrNull { it.id == proposal.rewardId } ?: return "That reward isn't in the shop any more."
+            val (name, price) = ShopRules.edit(reward, nameInput, priceInput)
+                .getOrElse { return if (proposal.kind == ProposalKind.Remove) "That's how it is now. To keep it as it is, say no." else it.message }
+            if (proposal.kind == ProposalKind.Edit && name == proposal.name && price == proposal.price) {
+                return "That's what they suggested. Agree to it instead."
+            }
+            Offer(ProposalKind.Edit, reward.id, name, price)
+        }
+        viewModelScope.launch { shop.propose(kind, rewardId, name, price, counterTo = proposal) }
+        val shown = name ?: ui.nameOf(rewardId)
+        val points = price ?: ui.catalogue.firstOrNull { it.id == rewardId }?.price
+        tell(ShopPush.Counter, "$shown · $points points")
+        _message.value = "Counter-offer sent. It changes once ${ui.partnerName} agrees."
+        return null
+    }
+
+    private data class Offer(val kind: ProposalKind, val rewardId: String?, val name: String?, val price: Int?)
 
     fun suggestRemove(reward: Reward) {
         viewModelScope.launch { shop.propose(ProposalKind.Remove, reward.id, null, null) }
@@ -165,7 +194,7 @@ class ShopViewModel @Inject constructor(
 
     private fun describe(p: ShopProposal, ui: ShopUi): String = when (p.kind) {
         ProposalKind.Add -> "${p.name} · ${p.price} points"
-        ProposalKind.Price -> "${ui.nameOf(p.rewardId)} · ${p.price} points"
+        ProposalKind.Edit -> "${p.name ?: ui.nameOf(p.rewardId)} · ${p.price ?: ui.catalogue.firstOrNull { it.id == p.rewardId }?.price} points"
         ProposalKind.Remove -> "Taking out ${ui.nameOf(p.rewardId)}"
     }
 }

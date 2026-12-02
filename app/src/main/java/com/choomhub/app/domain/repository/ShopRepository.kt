@@ -17,14 +17,17 @@ interface ShopRepository {
     /** Cash in something you bought: it's their turn. */
     suspend fun use(purchase: Purchase)
 
-    /** Give back something you haven't used, for the points. */
+    /** Return something you haven't used, for the points. */
     suspend fun giveBack(purchase: Purchase)
 
     /** They cashed it in and you did it. */
     suspend fun markDone(purchase: Purchase)
 
-    /** Suggest adding a reward, a new price, or taking one out; the other one has to agree. */
-    suspend fun propose(kind: ProposalKind, rewardId: String?, name: String?, price: Int?)
+    /**
+     * Suggest adding a reward, changing one (words, price or both) or taking one out; the other
+     * one has to agree. With [counterTo], it's a counter-offer that replaces their suggestion.
+     */
+    suspend fun propose(kind: ProposalKind, rewardId: String?, name: String?, price: Int?, counterTo: ShopProposal? = null)
 
     /** Agree to their suggestion: the shop changes. [current] is what the space already changed about that reward. */
     suspend fun accept(proposal: ShopProposal, current: RewardChange?)

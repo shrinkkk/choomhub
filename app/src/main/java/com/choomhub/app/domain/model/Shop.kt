@@ -5,7 +5,7 @@ import java.time.Instant
 /** Something in the points shop: bought with your points, given by your partner. */
 data class Reward(val id: String, val name: String, val price: Int, val custom: Boolean = false)
 
-/** What the space has changed about a reward (both of you agreed): a new price, removed, or added. */
+/** What the space has changed about a reward (both of you agreed): new words or price, removed, or added. */
 data class RewardChange(val id: String, val name: String?, val price: Int?, val custom: Boolean, val removed: Boolean)
 
 /** A reward someone bought, from owning it to it being done. */
@@ -44,12 +44,15 @@ data class Purchase(
 /** A change to the shop that needs the other person to agree. */
 enum class ProposalKind(val key: String) {
     Add("add"),
-    Price("price"),
+
+    /** New words, a new price, or both. */
+    Edit("edit"),
     Remove("remove"),
     ;
 
     companion object {
-        fun from(key: String?): ProposalKind? = entries.firstOrNull { it.key == key }
+        /** A "price" suggestion (from before rewards could be reworded) is an edit of just the price. */
+        fun from(key: String?): ProposalKind? = if (key == "price") Edit else entries.firstOrNull { it.key == key }
     }
 }
 
@@ -58,12 +61,14 @@ data class ShopProposal(
     val kind: ProposalKind,
     /** The reward it's about (null when adding a new one). */
     val rewardId: String?,
-    /** The new reward's name, for [ProposalKind.Add]. */
+    /** The new reward's words, or new words for it (null: unchanged). */
     val name: String?,
-    /** The new reward's price, or the new price. */
+    /** The new reward's price, or the new price (null: unchanged). */
     val price: Int?,
     val byMe: Boolean,
     val at: Instant?,
+    /** It answers an earlier suggestion with a different offer. */
+    val counter: Boolean = false,
 )
 
 /** Everything the shop shows. */
@@ -80,14 +85,15 @@ enum class ShopPush(val wire: String) {
     Used("used"),
     Done("done"),
     SuggestAdd("suggest_add"),
-    SuggestPrice("suggest_price"),
+    SuggestEdit("suggest_edit"),
     SuggestRemove("suggest_remove"),
+    Counter("counter"),
     Agreed("agreed"),
     Declined("declined"),
 }
 
 object ShopRules {
-    const val MAX_NAME = 40
+    const val MAX_NAME = 60
     const val MIN_PRICE = 1
     const val MAX_PRICE = 500
 
@@ -115,7 +121,7 @@ object ShopRules {
             when {
                 c == null -> d
                 c.removed -> null
-                else -> d.copy(price = c.price ?: d.price)
+                else -> d.copy(name = c.name ?: d.name, price = c.price ?: d.price)
             }
         }
         val defaultIds = DEFAULTS.map { it.id }.toSet()
@@ -124,7 +130,11 @@ object ShopRules {
         return (defaults + added).sortedWith(compareBy({ it.price }, { it.name }))
     }
 
-    /** Points spent on things not given back. */
+    /** How many rewards one of you holds: bought and not yet done (or returned). */
+    fun held(purchases: List<Purchase>, byMe: Boolean): Int =
+        purchases.count { it.byMe == byMe && (it.state == PurchaseState.Owned || it.state == PurchaseState.Used) }
+
+    /** Points spent on things not returned. */
     fun spent(purchases: List<Purchase>, byMe: Boolean): Int =
         purchases.filter { it.byMe == byMe && it.state != PurchaseState.Returned }.sumOf { it.price }
 
@@ -137,6 +147,33 @@ object ShopRules {
         val n = input.trim().toIntOrNull() ?: return Result.failure(IllegalArgumentException("How many points?"))
         if (n < MIN_PRICE || n > MAX_PRICE) return Result.failure(IllegalArgumentException("Between $MIN_PRICE and $MAX_PRICE points."))
         return Result.success(n)
+    }
+
+    /**
+     * What the shop records once [proposal] is agreed to, given what's already changed about
+     * that reward ([current]); null if the suggestion is missing what it needs.
+     */
+    fun accepted(proposal: ShopProposal, current: RewardChange?): RewardChange? = when (proposal.kind) {
+        ProposalKind.Add -> RewardChange(proposal.id, proposal.name ?: return null, proposal.price ?: return null, custom = true, removed = false)
+        ProposalKind.Edit -> RewardChange(
+            proposal.rewardId ?: return null,
+            proposal.name ?: current?.name,
+            proposal.price ?: current?.price,
+            current?.custom ?: false,
+            removed = false,
+        )
+        ProposalKind.Remove -> RewardChange(proposal.rewardId ?: return null, current?.name, current?.price, current?.custom ?: false, removed = true)
+    }
+
+    /**
+     * Checks a suggested change to [reward]: new words and price, each only if different (null
+     * for unchanged). An error to show, or the change.
+     */
+    fun edit(reward: Reward, nameInput: String, priceInput: String): Result<Pair<String?, Int?>> {
+        val name = cleanName(nameInput) ?: return Result.failure(IllegalArgumentException("What's the reward?"))
+        val price = parsePrice(priceInput).getOrElse { return Result.failure(it) }
+        if (name == reward.name && price == reward.price) return Result.failure(IllegalArgumentException("Nothing's changed yet."))
+        return Result.success(name.takeIf { it != reward.name } to price.takeIf { it != reward.price })
     }
 
     /** A change waiting on the other person for this reward, if any. */

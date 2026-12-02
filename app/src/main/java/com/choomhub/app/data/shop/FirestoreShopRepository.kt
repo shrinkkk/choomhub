@@ -9,6 +9,7 @@ import com.choomhub.app.domain.model.Reward
 import com.choomhub.app.domain.model.RewardChange
 import com.choomhub.app.domain.model.ShopData
 import com.choomhub.app.domain.model.ShopProposal
+import com.choomhub.app.domain.model.ShopRules
 import com.choomhub.app.domain.model.coupleIdOrNull
 import com.choomhub.app.domain.model.memberIdOrNull
 import com.choomhub.app.domain.repository.ShopRepository
@@ -96,49 +97,40 @@ class FirestoreShopRepository @Inject constructor(
             .update(mapOf("state" to PurchaseState.Done.key, "doneAt" to FieldValue.serverTimestamp()))
     }
 
-    override suspend fun propose(kind: ProposalKind, rewardId: String?, name: String?, price: Int?) {
+    override suspend fun propose(kind: ProposalKind, rewardId: String?, name: String?, price: Int?, counterTo: ShopProposal?) {
         val (coupleId, me) = where() ?: return
-        couple(coupleId).collection(PROPOSALS).document().set(
+        val proposals = couple(coupleId).collection(PROPOSALS)
+        val batch = db.batch()
+        // A counter-offer takes the place of the suggestion it answers.
+        counterTo?.let { batch.delete(proposals.document(it.id)) }
+        batch.set(
+            proposals.document(),
             buildMap {
                 put("kind", kind.key)
                 if (rewardId != null) put("rewardId", rewardId)
                 if (name != null) put("name", name)
                 if (price != null) put("price", price)
+                if (counterTo != null) put("counter", true)
                 put("by", me)
                 put("at", FieldValue.serverTimestamp())
             },
         )
+        batch.commit()
     }
 
     override suspend fun accept(proposal: ShopProposal, current: RewardChange?) {
         val (coupleId, _) = where() ?: return
         val c = couple(coupleId)
-        val rewardId = if (proposal.kind == ProposalKind.Add) proposal.id else proposal.rewardId ?: return
+        val next = ShopRules.accepted(proposal, current) ?: return
         val doc = buildMap<String, Any> {
-            when (proposal.kind) {
-                ProposalKind.Add -> {
-                    put("name", proposal.name ?: return)
-                    put("price", proposal.price ?: return)
-                    put("custom", true)
-                    put("removed", false)
-                }
-                ProposalKind.Price -> {
-                    current?.name?.let { put("name", it) }
-                    put("price", proposal.price ?: return)
-                    put("custom", current?.custom ?: false)
-                    put("removed", false)
-                }
-                ProposalKind.Remove -> {
-                    current?.name?.let { put("name", it) }
-                    current?.price?.let { put("price", it) }
-                    put("custom", current?.custom ?: false)
-                    put("removed", true)
-                }
-            }
+            next.name?.let { put("name", it) }
+            next.price?.let { put("price", it) }
+            put("custom", next.custom)
+            put("removed", next.removed)
             put("proposal", proposal.id)
         }
         db.batch()
-            .set(c.collection(REWARDS).document(rewardId), doc)
+            .set(c.collection(REWARDS).document(next.id), doc)
             .delete(c.collection(PROPOSALS).document(proposal.id))
             .commit()
     }
@@ -169,6 +161,7 @@ class FirestoreShopRepository @Inject constructor(
             price = doc.getLong("price")?.toInt(),
             byMe = doc.getString("by") == me,
             at = doc.getTimestamp("at", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.toInstant(),
+            counter = doc.getBoolean("counter") == true,
         )
 
         fun purchaseFrom(doc: DocumentSnapshot, me: String): Purchase? {

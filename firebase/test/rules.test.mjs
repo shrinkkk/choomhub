@@ -867,6 +867,27 @@ describe('points shop', () => {
     await assertSucceeds(acceptBatch('bob', 'p3', 'selfie', { price: 8, custom: false, removed: true }).commit());
   });
 
+  test('rewards can be reworded too, and a suggestion answered with a counter-offer', async () => {
+    await paired();
+    // New words only: the price stays as it was (the starting one, here).
+    await assertSucceeds(proposal(db('bob'), 'e1', { kind: 'edit', rewardId: 'selfie', name: 'Selfie on demand, within 5 minutes', by: 'bob' }));
+    await assertFails(acceptBatch('alice', 'e1', 'selfie', { name: 'Selfie on demand, within 5 minutes', price: 1, custom: false, removed: false }).commit());
+    await assertSucceeds(acceptBatch('alice', 'e1', 'selfie', { name: 'Selfie on demand, within 5 minutes', custom: false, removed: false }).commit());
+    // Both at once, answered with a counter-offer that replaces it in one go.
+    await assertSucceeds(proposal(db('alice'), 'e2', { kind: 'edit', rewardId: 'selfie', name: 'Two selfies', price: 9, by: 'alice' }));
+    const fb = db('bob');
+    const counter = writeBatch(fb);
+    counter.delete(doc(fb, 'couples', 'c1', 'rewardProposals', 'e2'));
+    counter.set(doc(fb, 'couples', 'c1', 'rewardProposals', 'e3'), { kind: 'edit', rewardId: 'selfie', name: 'Two selfies', price: 12, counter: true, by: 'bob', at: serverTimestamp() });
+    await assertSucceeds(counter.commit());
+    await assertSucceeds(acceptBatch('alice', 'e3', 'selfie', { name: 'Two selfies', price: 12, custom: false, removed: false }).commit());
+    // An edit has to change something; names up to 60 letters.
+    await assertFails(proposal(db('alice'), 'e4', { kind: 'edit', rewardId: 'selfie', by: 'alice' }));
+    await assertSucceeds(proposal(db('alice'), 'e5', { kind: 'add', name: 'x'.repeat(60), price: 5, by: 'alice' }));
+    await assertFails(proposal(db('alice'), 'e6', { kind: 'add', name: 'x'.repeat(61), price: 5, by: 'alice' }));
+    await assertFails(proposal(db('alice'), 'e7', { kind: 'edit', rewardId: 'selfie', price: 9, counter: false, by: 'alice' }));
+  });
+
   test('suggestions are made as yourself, with sensible prices', async () => {
     await paired();
     await assertFails(proposal(db('alice'), 'p4', { kind: 'add', name: 'x', price: 20, by: 'bob' }));

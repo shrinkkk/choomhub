@@ -76,16 +76,50 @@ class ShopViewModelTest {
         assertEquals("suggest_add", notifier.kinds.last())
 
         val selfie = vm.state.value.catalogue.first { it.id == "selfie" }
-        assertEquals("That's already the price.", vm.suggestPrice(selfie, "5"))
-        assertEquals(null, vm.suggestPrice(selfie, "8"))
+        assertEquals("Nothing's changed yet.", vm.suggestEdit(selfie, selfie.name, "5"))
+        assertEquals(null, vm.suggestEdit(selfie, "Two selfies on demand", "5"))
+        // Only what changed is suggested: new words, the price left alone.
+        val edit = vm.state.value.proposals.last()
+        assertEquals(ProposalKind.Edit to ("Two selfies on demand" to null), edit.kind to (edit.name to edit.price))
+        assertEquals("suggest_edit", notifier.kinds.last())
         assertEquals(selfie, ShopRules.catalogue(vm.state.value.changes).first { it.id == "selfie" })
+    }
+
+    @Test
+    fun `a counter-offer replaces their suggestion and waits for their yes`() = runTest {
+        val vm = vm()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        val theirs = ShopProposal("p1", ProposalKind.Edit, "selfie", null, 9, byMe = false, at = Instant.EPOCH)
+        shop.data.update { it.copy(proposals = listOf(theirs)) }
+        assertEquals("That's what they suggested. Agree to it instead.", vm.counter(theirs, "Selfie on demand, within 10 minutes", "9"))
+        assertEquals(null, vm.counter(theirs, "Two selfies, within 10 minutes", "7"))
+        val mine = vm.state.value.proposals.single()
+        assertTrue(mine.byMe && mine.counter)
+        assertEquals(Triple(ProposalKind.Edit, "Two selfies, within 10 minutes", 7), Triple(mine.kind, mine.name, mine.price))
+        assertEquals("counter", notifier.kinds.last())
+
+        // Countering a "take it out": keep it, but changed.
+        val removal = ShopProposal("p2", ProposalKind.Remove, "selfie", null, null, byMe = false, at = Instant.EPOCH)
+        shop.data.update { it.copy(proposals = listOf(removal)) }
+        assertEquals("That's how it is now. To keep it as it is, say no.", vm.counter(removal, "Selfie on demand, within 10 minutes", "5"))
+        assertEquals(null, vm.counter(removal, "Selfie on demand, within 10 minutes", "3"))
+        assertEquals(ProposalKind.Edit, vm.state.value.proposals.single().kind)
+
+        // And a new reward they suggested, at a different price; agreeing to it adds it as countered.
+        val added = ShopProposal("p3", ProposalKind.Add, null, "Breakfast in bed", 40, byMe = false, at = Instant.EPOCH)
+        shop.data.update { it.copy(proposals = listOf(added)) }
+        assertEquals(null, vm.counter(added, "Breakfast in bed", "30"))
+        val counter = vm.state.value.proposals.single()
+        assertEquals(30, counter.price)
+        shop.accept(counter.copy(byMe = false), null)
+        assertEquals(30, vm.state.value.catalogue.first { it.name == "Breakfast in bed" }.price)
     }
 
     @Test
     fun `agreeing to their suggestion changes the shop and tells them`() = runTest {
         val vm = vm()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
-        val theirs = ShopProposal("p1", ProposalKind.Price, "selfie", null, 9, byMe = false, at = Instant.EPOCH)
+        val theirs = ShopProposal("p1", ProposalKind.Edit, "selfie", null, 9, byMe = false, at = Instant.EPOCH)
         shop.data.update { it.copy(proposals = listOf(theirs)) }
         vm.accept(theirs)
         assertEquals(9, vm.state.value.catalogue.first { it.id == "selfie" }.price)

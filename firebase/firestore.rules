@@ -34,7 +34,7 @@ rules_version = '2';
 //   couples/{coupleId}/shared/cat      -> { activity, since, by }  where the cat went when last tapped
 //   couples/{coupleId}/pet/cat         -> the Pet House cat (needs, coins {uid}, bond {uid}, things, gifts...)
 //   couples/{coupleId}/petDiary/{id}   -> { text, at, by }  the cat's diary
-//   couples/{coupleId}/rewardProposals/{id} -> { kind: add|price|remove, rewardId?, name?, price?, by, at }  shop changes waiting for a yes
+//   couples/{coupleId}/rewardProposals/{id} -> { kind: add|edit|price|remove, rewardId?, name?, price?, counter?, by, at }  shop changes waiting for a yes (price: an older edit of just the price)
 //   couples/{coupleId}/rewards/{id}    -> { name?, price?, custom, removed, proposal }  shop changes both agreed to
 //   couples/{coupleId}/purchases/{id}  -> { rewardId, name, price, by, at, state, usedAt?, doneAt? }  what's been bought
 //   couples/{coupleId}/songs/{member}  -> { trackId, kind?, title, artist?, cover?, sentAt, rating?, ratedAt? }  the song (or album, or playlist) each of you last sent
@@ -547,27 +547,33 @@ service cloud.firestore {
           && request.resource.data.at == request.time;
       }
 
-      // Points shop. A change (new reward, new price, taking one out) is suggested by one of you and
-      // becomes real only when the other agrees: the reward is written in the same batch that
-      // deletes the suggestion, and has to match it. Either of you can delete a suggestion (agree,
-      // turn down, or take back your own).
+      // Points shop. A change (new reward, new words or price, taking one out) is suggested by one
+      // of you and becomes real only when the other agrees: the reward is written in the same
+      // batch that deletes the suggestion, and has to match it. Either of you can delete a
+      // suggestion (agree, turn down, take back your own, or replace theirs with a counter-offer).
       match /rewardProposals/{pid} {
         allow read: if isMember(coupleId);
         allow delete: if isMember(coupleId);
         allow create: if isMember(coupleId)
-          && request.resource.data.keys().hasOnly(['kind', 'rewardId', 'name', 'price', 'by', 'at'])
+          && request.resource.data.keys().hasOnly(['kind', 'rewardId', 'name', 'price', 'counter', 'by', 'at'])
           && request.resource.data.by == self()
           && request.resource.data.at == request.time
-          && request.resource.data.kind in ['add', 'price', 'remove']
-          && (request.resource.data.kind == 'remove' || shopPriceOk(request.resource.data.get('price', null)))
-          && (request.resource.data.kind != 'add'
-              || (request.resource.data.get('name', null) is string
-                  && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40))
+          && request.resource.data.get('counter', true) == true
+          && request.resource.data.kind in ['add', 'edit', 'price', 'remove']
+          && (request.resource.data.kind in ['add', 'price']
+              ? shopPriceOk(request.resource.data.get('price', null))
+              : (request.resource.data.get('price', null) == null || shopPriceOk(request.resource.data.price)))
+          && (request.resource.data.kind == 'add'
+              ? shopNameOk(request.resource.data.get('name', null))
+              : (request.resource.data.get('name', null) == null || shopNameOk(request.resource.data.name)))
+          && (request.resource.data.kind != 'edit'
+              || request.resource.data.get('name', null) != null || request.resource.data.get('price', null) != null)
           && (request.resource.data.kind == 'add'
               || (request.resource.data.get('rewardId', null) is string && request.resource.data.rewardId.size() <= 40));
       }
 
       function shopPriceOk(p) { return p is int && p >= 1 && p <= 500; }
+      function shopNameOk(n) { return n is string && n.size() > 0 && n.size() <= 60; }
 
       match /rewards/{rid} {
         allow read: if isMember(coupleId);
@@ -587,10 +593,13 @@ service cloud.firestore {
                  && next.custom == true && next.removed == false)
               : (rid == p.rewardId
                  && next.custom == before.get('custom', false)
-                 && next.get('name', null) == before.get('name', null)
-                 && (p.kind == 'price'
-                   ? (next.price == p.price && next.removed == false)
-                   : (next.removed == true && next.get('price', null) == before.get('price', null)))));
+                 && (p.kind == 'remove'
+                   ? (next.removed == true
+                      && next.get('name', null) == before.get('name', null)
+                      && next.get('price', null) == before.get('price', null))
+                   : (next.removed == false
+                      && next.get('name', null) == p.get('name', before.get('name', null))
+                      && next.get('price', null) == p.get('price', before.get('price', null))))));
         }
       }
 

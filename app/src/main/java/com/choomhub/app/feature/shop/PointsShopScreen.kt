@@ -50,8 +50,6 @@ import com.choomhub.app.core.designsystem.component.ChoomHubPrimaryButton
 import com.choomhub.app.core.designsystem.component.ChoomHubSecondaryButton
 import com.choomhub.app.core.designsystem.component.ChoomHubTextField
 import com.choomhub.app.core.designsystem.component.InkDialog
-import com.choomhub.app.core.designsystem.component.InkMenu
-import com.choomhub.app.core.designsystem.component.InkMenuOption
 import com.choomhub.app.core.designsystem.component.InkPanel
 import com.choomhub.app.core.designsystem.illustration.GothicMotif
 import com.choomhub.app.core.designsystem.illustration.GothicMotifArt
@@ -89,8 +87,9 @@ fun PointsShopScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewMode
             giveBack = viewModel::giveBack,
             markDone = viewModel::markDone,
             suggestReward = viewModel::suggestReward,
-            suggestPrice = viewModel::suggestPrice,
+            suggestEdit = viewModel::suggestEdit,
             suggestRemove = viewModel::suggestRemove,
+            counter = viewModel::counter,
             accept = viewModel::accept,
             dismiss = viewModel::dismiss,
             clearMessage = viewModel::clearMessage,
@@ -106,8 +105,9 @@ class ShopActions(
     val giveBack: (Purchase) -> Unit = {},
     val markDone: (Purchase) -> Unit = {},
     val suggestReward: (String, String) -> String? = { _, _ -> null },
-    val suggestPrice: (Reward, String) -> String? = { _, _ -> null },
+    val suggestEdit: (Reward, String, String) -> String? = { _, _, _ -> null },
     val suggestRemove: (Reward) -> Unit = {},
+    val counter: (ShopProposal, String, String) -> String? = { _, _, _ -> null },
     val accept: (ShopProposal) -> Unit = {},
     val dismiss: (ShopProposal) -> Unit = {},
     val clearMessage: () -> Unit = {},
@@ -118,10 +118,15 @@ private enum class ShopTab { Shop, Yours, Theirs }
 /** A pop-up the shop has open. */
 private sealed interface ShopDialog {
     data class Buy(val reward: Reward) : ShopDialog
-    data class Options(val reward: Reward) : ShopDialog
-    data class Price(val reward: Reward) : ShopDialog
+
+    /** Just bought it, with [left] points to spare. */
+    data class Bought(val reward: Reward, val left: Int) : ShopDialog
+    data class Edit(val reward: Reward) : ShopDialog
     data class Remove(val reward: Reward) : ShopDialog
     data object Suggest : ShopDialog
+
+    /** Answering their suggestion with a different one. */
+    data class Counter(val proposal: ShopProposal) : ShopDialog
     data class Use(val purchase: Purchase) : ShopDialog
     data class GiveBack(val purchase: Purchase) : ShopDialog
 }
@@ -180,8 +185,14 @@ internal fun PointsShopContent(ui: ShopUi, message: String?, contentPadding: Pad
             Spacer(Modifier.height(spacing.md))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 TabChip("Shop", tab == ShopTab.Shop, waitingOnMe, Modifier.weight(1f).testTag("shop_tab_shop")) { tab = ShopTab.Shop }
-                TabChip("Yours", tab == ShopTab.Yours, 0, Modifier.weight(1f).testTag("shop_tab_yours")) { tab = ShopTab.Yours }
-                TabChip(possessive(ui.partnerName), tab == ShopTab.Theirs, owedToThem, Modifier.weight(1f).testTag("shop_tab_theirs")) { tab = ShopTab.Theirs }
+                TabChip("Yours", tab == ShopTab.Yours, 0, Modifier.weight(1f).testTag("shop_tab_yours"), held = ShopRules.held(ui.purchases, byMe = true)) { tab = ShopTab.Yours }
+                TabChip(
+                    possessive(ui.partnerName),
+                    tab == ShopTab.Theirs,
+                    owedToThem,
+                    Modifier.weight(1f).testTag("shop_tab_theirs"),
+                    held = ShopRules.held(ui.purchases, byMe = false),
+                ) { tab = ShopTab.Theirs }
             }
             Text(
                 message ?: " ",
@@ -198,16 +209,17 @@ internal fun PointsShopContent(ui: ShopUi, message: String?, contentPadding: Pad
             Spacer(Modifier.height(spacing.xxl))
         }
     }
-    ShopDialogs(dialog, ui, actions) { dialog = it }
+    ShopDialogs(dialog, ui, actions, showYours = { tab = ShopTab.Yours }) { dialog = it }
 }
 
 private fun possessive(name: String) = if (name == "them") "Theirs" else "$name's"
 
+/** A tab, with how many are waiting on you ([badge]) and, quietly, how many are held there ([held]). */
 @Composable
-private fun TabChip(label: String, selected: Boolean, badge: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun TabChip(label: String, selected: Boolean, badge: Int, modifier: Modifier, held: Int = 0, onClick: () -> Unit) {
     val colors = ChoomHubTheme.colors
     TabBox(selected, modifier, onClick) {
-        TabLabel(label, badge, if (selected) colors.pink else colors.textSecondary)
+        TabLabel(label, badge, if (selected) colors.pink else colors.textSecondary, held = held)
     }
 }
 
@@ -229,12 +241,14 @@ private fun ShopTabContent(ui: ShopUi, actions: ShopActions, open: (ShopDialog) 
         SectionLabel("Custom rewards waiting for a yes")
         Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
             adds.forEach { p ->
+                val who = if (p.byMe) "you" else ui.partnerName
                 ProposalCard(
                     p,
                     ui,
                     title = p.name.orEmpty(),
-                    detail = "${p.price} points · requested by ${if (p.byMe) "you" else ui.partnerName}",
+                    detail = "${p.price} points · " + if (p.counter) "counter-offer from $who" else "requested by $who",
                     actions = actions,
+                    open = open,
                 )
             }
         }
@@ -255,7 +269,7 @@ private fun ShopTabContent(ui: ShopUi, actions: ShopActions, open: (ShopDialog) 
                     }
                     Spacer(Modifier.width(spacing.sm))
                     TextButton(
-                        onClick = { open(ShopDialog.Options(reward)) },
+                        onClick = { open(ShopDialog.Edit(reward)) },
                         enabled = pending == null,
                         modifier = Modifier.testTag("reward_edit_${reward.id}"),
                     ) { OneLineText("EDIT", style = MaterialTheme.typography.labelLarge, color = if (pending == null) colors.textSecondary else colors.textFaint) }
@@ -263,7 +277,7 @@ private fun ShopTabContent(ui: ShopUi, actions: ShopActions, open: (ShopDialog) 
                 }
                 if (pending != null) {
                     Spacer(Modifier.height(spacing.sm))
-                    PendingChange(pending, ui, actions)
+                    PendingChange(pending, reward, ui, actions, open)
                 }
             }
         }
@@ -271,7 +285,7 @@ private fun ShopTabContent(ui: ShopUi, actions: ShopActions, open: (ShopDialog) 
     Spacer(Modifier.height(spacing.lg))
     ChoomHubSecondaryButton("Suggest a reward", { open(ShopDialog.Suggest) }, Modifier.fillMaxWidth().testTag("shop_suggest"))
     Text(
-        "New rewards, new prices and taking things out all need ${ui.partnerName} to agree.",
+        "New rewards, changes and taking things out all need ${ui.partnerName} to agree (or a counter-offer).",
         style = MaterialTheme.typography.bodySmall,
         color = colors.textFaint,
         textAlign = TextAlign.Center,
@@ -279,13 +293,16 @@ private fun ShopTabContent(ui: ShopUi, actions: ShopActions, open: (ShopDialog) 
     )
 }
 
-/** A suggested price change or removal, shown on the reward it's about. */
+/** A suggested change or removal, shown on the reward it's about. */
 @Composable
-private fun PendingChange(p: ShopProposal, ui: ShopUi, actions: ShopActions) {
+private fun PendingChange(p: ShopProposal, reward: Reward, ui: ShopUi, actions: ShopActions, open: (ShopDialog) -> Unit) {
     val colors = ChoomHubTheme.colors
     val who = if (p.byMe) "You" else ui.partnerName
     val text = when (p.kind) {
-        ProposalKind.Price -> "$who suggested a new price: ${p.price} points"
+        ProposalKind.Edit -> {
+            val change = listOfNotNull(p.name?.let { "“$it”" }, p.price?.let { "$it points" }).joinToString(" for ")
+            if (p.counter) "$who countered with $change" else "$who suggested changing it to $change"
+        }
         ProposalKind.Remove -> "$who suggested taking this out of the shop"
         ProposalKind.Add -> ""
     }
@@ -298,22 +315,23 @@ private fun PendingChange(p: ShopProposal, ui: ShopUi, actions: ShopActions) {
             .testTag("pending_${p.rewardId}"),
     ) {
         Text(text, style = MaterialTheme.typography.bodySmall, color = colors.candle)
-        ProposalButtons(p, ui, actions)
+        ProposalButtons(p, ui, actions, open)
     }
 }
 
 @Composable
-private fun ProposalCard(p: ShopProposal, ui: ShopUi, title: String, detail: String, actions: ShopActions) {
+private fun ProposalCard(p: ShopProposal, ui: ShopUi, title: String, detail: String, actions: ShopActions, open: (ShopDialog) -> Unit) {
     val colors = ChoomHubTheme.colors
     ChoomHubCard(Modifier.fillMaxWidth().testTag("proposal_${p.id}"), tone = CardTone.Glowing, glowColor = colors.candle, contentPadding = PaddingValues(ChoomHubTheme.spacing.md)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = colors.textMain)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-        ProposalButtons(p, ui, actions)
+        ProposalButtons(p, ui, actions, open)
     }
 }
 
+/** Yours: take it back. Theirs: no, a counter-offer, or agree. */
 @Composable
-private fun ProposalButtons(p: ShopProposal, ui: ShopUi, actions: ShopActions) {
+private fun ProposalButtons(p: ShopProposal, ui: ShopUi, actions: ShopActions, open: (ShopDialog) -> Unit) {
     val colors = ChoomHubTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         if (p.byMe) {
@@ -324,6 +342,9 @@ private fun ProposalButtons(p: ShopProposal, ui: ShopUi, actions: ShopActions) {
         } else {
             TextButton({ actions.dismiss(p) }, Modifier.testTag("proposal_decline_${p.id}")) {
                 OneLineText("NO", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+            }
+            TextButton({ open(ShopDialog.Counter(p)) }, Modifier.testTag("proposal_counter_${p.id}")) {
+                OneLineText("COUNTER", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
             }
             TextButton({ actions.accept(p) }, Modifier.testTag("proposal_accept_${p.id}")) {
                 OneLineText("AGREE", style = MaterialTheme.typography.labelLarge, color = colors.pink)
@@ -351,7 +372,7 @@ private fun YoursTab(ui: ShopUi, open: (ShopDialog) -> Unit) {
         ready.forEach { p ->
             PurchaseRow(p, "Bought for ${p.price}") {
                 TextButton({ open(ShopDialog.GiveBack(p)) }, Modifier.testTag("give_back_${p.id}")) {
-                    OneLineText("GIVE BACK", style = MaterialTheme.typography.labelLarge, color = colors.textFaint)
+                    OneLineText("RETURN", style = MaterialTheme.typography.labelLarge, color = colors.textFaint)
                 }
                 ChoomHubPrimaryButton("Use it", { open(ShopDialog.Use(p)) }, Modifier.testTag("use_${p.id}"))
             }
@@ -429,36 +450,52 @@ private fun PurchaseRow(p: Purchase, line: String, faded: Boolean = false, highl
 // --- Pop-ups ---
 
 @Composable
-private fun ShopDialogs(dialog: ShopDialog?, ui: ShopUi, actions: ShopActions, set: (ShopDialog?) -> Unit) {
+private fun ShopDialogs(dialog: ShopDialog?, ui: ShopUi, actions: ShopActions, showYours: () -> Unit, set: (ShopDialog?) -> Unit) {
     val close = { set(null) }
+    val partner = ui.partnerName
     when (dialog) {
         null -> Unit
         is ShopDialog.Buy -> InkDialog(
             title = "Buy it?",
-            message = "${dialog.reward.name}, for ${dialog.reward.price} of your ${ui.myPoints} ${ui.myPointsLabel}. ${ui.partnerName.replaceFirstChar { it.uppercase() }} owes it to you when you use it.",
+            message = "${dialog.reward.name}, for ${dialog.reward.price} of your ${ui.myPoints} ${ui.myPointsLabel}. ${partner.replaceFirstChar { it.uppercase() }} owes it to you when you use it.",
             confirm = "Buy",
             onConfirm = {
-                actions.buy(dialog.reward)
-                close()
+                val left = ui.myPoints - dialog.reward.price
+                set(if (actions.buy(dialog.reward)) ShopDialog.Bought(dialog.reward, left) else null)
             },
             dismissive = "Never mind",
             onDismissive = close,
             onDismissRequest = close,
             modifier = Modifier.testTag("dialog_buy"),
         ) { GothicMotifArt(GothicMotif.Candle, Modifier.size(64.dp)) }
-        is ShopDialog.Options -> InkMenu(
-            title = dialog.reward.name,
-            whisper = "${dialog.reward.price} points",
-            options = listOf(
-                InkMenuOption("Change the price", "reward_change_price") { set(ShopDialog.Price(dialog.reward)) },
-                InkMenuOption("Take it out of the shop", "reward_remove") { set(ShopDialog.Remove(dialog.reward)) },
-            ),
+        is ShopDialog.Bought -> InkDialog(
+            title = "It's yours",
+            whisper = "waiting in Yours",
+            message = "${dialog.reward.name}. ${dialog.left} ${ui.myPointsLabel} left. ${partner.replaceFirstChar { it.uppercase() }} has been told.",
+            confirm = "See it in Yours",
+            onConfirm = {
+                showYours()
+                close()
+            },
+            dismissive = "Keep shopping",
+            onDismissive = close,
             onDismissRequest = close,
-        ) { GothicMotifArt(GothicMotif.SkeletonKey, Modifier.size(56.dp)) }
-        is ShopDialog.Price -> PriceDialog(dialog.reward, ui.partnerName, onSubmit = { actions.suggestPrice(dialog.reward, it) }, onClose = close)
+            modifier = Modifier.testTag("dialog_bought"),
+        ) { GothicMotifArt(GothicMotif.Candle, Modifier.size(64.dp)) }
+        is ShopDialog.Edit -> RewardDialog(
+            title = "Change it",
+            whisper = "changes once $partner agrees",
+            name = dialog.reward.name,
+            price = dialog.reward.price.toString(),
+            confirm = "Suggest the change",
+            onSubmit = { name, price -> actions.suggestEdit(dialog.reward, name, price) },
+            onClose = close,
+            onTakeOut = { set(ShopDialog.Remove(dialog.reward)) },
+            tag = "dialog_edit",
+        )
         is ShopDialog.Remove -> InkDialog(
             title = "Take it out?",
-            message = "${dialog.reward.name} comes out of the shop once ${ui.partnerName} agrees. Anything already bought stays.",
+            message = "${dialog.reward.name} comes out of the shop once $partner agrees. Anything already bought stays.",
             confirm = "Suggest it",
             onConfirm = {
                 actions.suggestRemove(dialog.reward)
@@ -468,10 +505,33 @@ private fun ShopDialogs(dialog: ShopDialog?, ui: ShopUi, actions: ShopActions, s
             onDismissive = close,
             onDismissRequest = close,
         ) { GothicMotifArt(GothicMotif.Cobweb, Modifier.size(64.dp)) }
-        ShopDialog.Suggest -> SuggestDialog(ui.partnerName, onSubmit = actions.suggestReward, onClose = close)
+        ShopDialog.Suggest -> RewardDialog(
+            title = "Suggest a reward",
+            whisper = "goes in the shop once $partner agrees",
+            name = "",
+            price = "",
+            confirm = "Suggest",
+            onSubmit = actions.suggestReward,
+            onClose = close,
+            tag = "dialog_suggest",
+        )
+        is ShopDialog.Counter -> {
+            val p = dialog.proposal
+            val reward = ui.catalogue.firstOrNull { it.id == p.rewardId }
+            RewardDialog(
+                title = "Counter-offer",
+                whisper = if (p.kind == ProposalKind.Remove) "keep it, but changed" else "$partner gets to agree, say no or counter",
+                name = p.name ?: reward?.name.orEmpty(),
+                price = (p.price ?: reward?.price)?.toString().orEmpty(),
+                confirm = "Send counter-offer",
+                onSubmit = { name, price -> actions.counter(p, name, price) },
+                onClose = close,
+                tag = "dialog_counter",
+            )
+        }
         is ShopDialog.Use -> InkDialog(
             title = "Use it now?",
-            message = "${ui.partnerName.replaceFirstChar { it.uppercase() }} gets told you're cashing in ${dialog.purchase.name}.",
+            message = "${partner.replaceFirstChar { it.uppercase() }} gets told you're cashing in ${dialog.purchase.name}.",
             confirm = "Use it",
             onConfirm = {
                 actions.use(dialog.purchase)
@@ -483,9 +543,9 @@ private fun ShopDialogs(dialog: ShopDialog?, ui: ShopUi, actions: ShopActions, s
             modifier = Modifier.testTag("dialog_use"),
         ) { GothicMotifArt(GothicMotif.Moth, Modifier.size(64.dp)) }
         is ShopDialog.GiveBack -> InkDialog(
-            title = "Give it back?",
+            title = "Return it?",
             message = "You get the ${dialog.purchase.price} points back for ${dialog.purchase.name}.",
-            confirm = "Give it back",
+            confirm = "Return it",
             onConfirm = {
                 actions.giveBack(dialog.purchase)
                 close()
@@ -498,67 +558,70 @@ private fun ShopDialogs(dialog: ShopDialog?, ui: ShopUi, actions: ShopActions, s
     }
 }
 
+/**
+ * A reward's words with its price below: suggesting a new one, changing one (which can also
+ * take it out of the shop, with [onTakeOut]), or a counter-offer.
+ */
 @Composable
-private fun PriceDialog(reward: Reward, partner: String, onSubmit: (String) -> String?, onClose: () -> Unit) {
+private fun RewardDialog(
+    title: String,
+    whisper: String,
+    name: String,
+    price: String,
+    confirm: String,
+    onSubmit: (String, String) -> String?,
+    onClose: () -> Unit,
+    tag: String,
+    onTakeOut: (() -> Unit)? = null,
+) {
     val colors = ChoomHubTheme.colors
     val spacing = ChoomHubTheme.spacing
-    var price by rememberSaveable { mutableStateOf(reward.price.toString()) }
+    var words by rememberSaveable { mutableStateOf(name) }
+    var points by rememberSaveable { mutableStateOf(price) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    val submit = { error = onSubmit(price); if (error == null) onClose() }
-    InkPanel(onClose, Modifier.testTag("dialog_price")) {
-        Text("New price", style = MaterialTheme.typography.headlineMedium, color = colors.textMain)
-        Text(reward.name, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(spacing.lg))
-        ChoomHubTextField(
-            value = price,
-            onValueChange = { v -> price = v.filter { it.isDigit() }.take(3) },
-            label = "Points",
-            supportingText = error ?: "Changes once $partner agrees",
-            isError = error != null,
-            keyboardType = KeyboardType.Number,
-            onDone = submit,
-            modifier = Modifier.fillMaxWidth().testTag("price_field"),
-        )
-        Spacer(Modifier.height(spacing.lg))
-        ChoomHubPrimaryButton("Suggest", submit, Modifier.fillMaxWidth().testTag("dialog_confirm"))
-        TextButton(onClose, Modifier.fillMaxWidth()) { OneLineText("NEVER MIND", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary) }
-    }
-}
-
-@Composable
-private fun SuggestDialog(partner: String, onSubmit: (String, String) -> String?, onClose: () -> Unit) {
-    val colors = ChoomHubTheme.colors
-    val spacing = ChoomHubTheme.spacing
-    var name by rememberSaveable { mutableStateOf("") }
-    var price by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    val submit = { error = onSubmit(name, price); if (error == null) onClose() }
-    InkPanel(onClose, Modifier.testTag("dialog_suggest")) {
-        GothicMotifArt(GothicMotif.Candle, Modifier.size(56.dp))
-        Spacer(Modifier.height(spacing.sm))
-        Text("Suggest a reward", style = MaterialTheme.typography.headlineMedium, color = colors.textMain)
-        Text("goes in the shop once $partner agrees", style = ChoomHubTextStyles.Handwritten, color = colors.pink, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(spacing.lg))
-        ChoomHubTextField(
-            value = name,
-            onValueChange = { name = it.take(ShopRules.MAX_NAME) },
-            label = "Reward",
-            supportingText = "${name.length}/${ShopRules.MAX_NAME}",
-            modifier = Modifier.fillMaxWidth().testTag("suggest_name"),
-        )
-        Spacer(Modifier.height(spacing.sm))
-        ChoomHubTextField(
-            value = price,
-            onValueChange = { v -> price = v.filter { it.isDigit() }.take(3) },
-            label = "Price in points",
-            supportingText = error,
-            isError = error != null,
-            keyboardType = KeyboardType.Number,
-            onDone = submit,
-            modifier = Modifier.fillMaxWidth().testTag("suggest_price"),
-        )
-        Spacer(Modifier.height(spacing.lg))
-        ChoomHubPrimaryButton("Suggest", submit, Modifier.fillMaxWidth().testTag("dialog_confirm"), enabled = name.isNotBlank() && price.isNotBlank())
-        TextButton(onClose, Modifier.fillMaxWidth()) { OneLineText("NEVER MIND", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary) }
+    val submit = { error = onSubmit(words, points); if (error == null) onClose() }
+    InkPanel(onClose, Modifier.testTag(tag)) {
+        // Scrolls, so the buttons stay in reach with the keyboard up on a small screen.
+        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            GothicMotifArt(GothicMotif.Candle, Modifier.size(56.dp))
+            Spacer(Modifier.height(spacing.sm))
+            Text(title, style = MaterialTheme.typography.headlineMedium, color = colors.textMain, textAlign = TextAlign.Center)
+            Text(whisper, style = ChoomHubTextStyles.Handwritten, color = colors.pink, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(spacing.lg))
+            ChoomHubTextField(
+                value = words,
+                onValueChange = {
+                    words = it.replace('\n', ' ').take(ShopRules.MAX_NAME)
+                    error = null
+                },
+                label = "Reward",
+                supportingText = "${words.length}/${ShopRules.MAX_NAME}",
+                singleLine = false,
+                large = false,
+                modifier = Modifier.fillMaxWidth().testTag("reward_name_field"),
+            )
+            Spacer(Modifier.height(spacing.sm))
+            ChoomHubTextField(
+                value = points,
+                onValueChange = { v ->
+                    points = v.filter { it.isDigit() }.take(3)
+                    error = null
+                },
+                label = "Price in points",
+                supportingText = error,
+                isError = error != null,
+                keyboardType = KeyboardType.Number,
+                onDone = submit,
+                large = false,
+                modifier = Modifier.fillMaxWidth().testTag("reward_price_field"),
+            )
+            Spacer(Modifier.height(spacing.lg))
+            ChoomHubPrimaryButton(confirm, submit, Modifier.fillMaxWidth().testTag("dialog_confirm"), enabled = words.isNotBlank() && points.isNotBlank())
+            if (onTakeOut != null) {
+                Spacer(Modifier.height(spacing.sm))
+                ChoomHubSecondaryButton("Take it out of the shop", onTakeOut, Modifier.fillMaxWidth().testTag("reward_remove"))
+            }
+            TextButton(onClose, Modifier.fillMaxWidth()) { OneLineText("NEVER MIND", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary) }
+        }
     }
 }

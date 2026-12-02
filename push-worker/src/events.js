@@ -44,7 +44,7 @@ const Ratings = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].flatMap((r) 
 export const Gestures = Object.freeze(['hug', 'forehead_kiss', 'head_pats', 'tomato']);
 
 /** What happened in the points shop; must match ShopPush in the app. */
-export const ShopKinds = Object.freeze(['bought', 'used', 'done', 'suggest_add', 'suggest_price', 'suggest_remove', 'agreed', 'declined']);
+export const ShopKinds = Object.freeze(['bought', 'used', 'done', 'suggest_add', 'suggest_edit', 'suggest_remove', 'counter', 'agreed', 'declined']);
 
 /** Mood names are the couple's own (they can edit the list), so only their length is limited. */
 export const MAX_MOOD_LABEL = 24;
@@ -193,8 +193,9 @@ export function compose(event, ctx) {
         used: `${who} is cashing in a reward`,
         done: `${who} marked a reward as done`,
         suggest_add: `${who} suggested a new reward`,
-        suggest_price: `${who} suggested a new price`,
+        suggest_edit: `${who} suggested changing a reward`,
         suggest_remove: `${who} suggested taking a reward out of the shop`,
+        counter: `${who} made a counter-offer`,
         agreed: `${who} agreed to your shop change`,
         declined: `${who} turned down your shop change`,
       };

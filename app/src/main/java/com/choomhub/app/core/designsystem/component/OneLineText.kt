@@ -1,6 +1,7 @@
 package com.choomhub.app.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -58,34 +60,45 @@ fun OneLineText(
     )
 }
 
-/** A small round count (how many waiting, how many gifts), in candle. */
+/**
+ * A small round count. Filled candle (the default) for how many are waiting on you; [quiet],
+ * an outline only, for a plain tally (how many someone holds).
+ */
 @Composable
-fun CountBadge(count: Int, modifier: Modifier = Modifier) {
+fun CountBadge(count: Int, modifier: Modifier = Modifier, quiet: Boolean = false) {
+    val colors = ChoomHubTheme.colors
     androidx.compose.foundation.layout.Box(
         modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .clip(CircleShape)
-            .background(ChoomHubTheme.colors.candle)
+            .then(if (quiet) Modifier.border(1.dp, colors.textFaint, CircleShape) else Modifier.background(colors.candle))
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Text(
             if (count > 99) "99+" else "$count",
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold),
-            color = ChoomHubTheme.colors.night,
+            color = if (quiet) colors.textSecondary else colors.night,
             maxLines = 1,
             softWrap = false,
         )
     }
 }
 
-/** A tab's label on one line, with its count as a badge beside it rather than in the words. */
+/**
+ * A tab's label on one line, with its counts as badges beside it rather than in the words: a
+ * quiet tally ([held]) and how many are waiting on you ([count]).
+ */
 @Composable
-fun TabLabel(label: String, count: Int, color: Color, modifier: Modifier = Modifier) {
+fun TabLabel(label: String, count: Int, color: Color, modifier: Modifier = Modifier, held: Int = 0) {
     Row(modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         OneLineText(label, MaterialTheme.typography.labelLarge, Modifier.weight(1f, fill = false), color = color)
-        if (count > 0) {
+        if (held > 0) {
             Spacer(Modifier.width(5.dp))
+            CountBadge(held, Modifier.testTag("held_count"), quiet = true)
+        }
+        if (count > 0) {
+            Spacer(Modifier.width(if (held > 0) 3.dp else 5.dp))
             CountBadge(count)
         }
     }

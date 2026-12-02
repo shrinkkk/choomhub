@@ -7,6 +7,7 @@ import com.choomhub.app.domain.model.Reward
 import com.choomhub.app.domain.model.RewardChange
 import com.choomhub.app.domain.model.ShopData
 import com.choomhub.app.domain.model.ShopProposal
+import com.choomhub.app.domain.model.ShopRules
 import com.choomhub.app.domain.repository.ShopRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,20 +40,16 @@ open class LocalShopRepository @Inject constructor() : ShopRepository {
 
     override suspend fun markDone(purchase: Purchase) = change(purchase) { it.copy(state = PurchaseState.Done, doneAt = Instant.now()) }
 
-    override suspend fun propose(kind: ProposalKind, rewardId: String?, name: String?, price: Int?) {
-        data.update { it.copy(proposals = it.proposals + ShopProposal(id(), kind, rewardId, name, price, byMe = true, at = Instant.now())) }
+    override suspend fun propose(kind: ProposalKind, rewardId: String?, name: String?, price: Int?, counterTo: ShopProposal?) {
+        val next = ShopProposal(id(), kind, rewardId, name, price, byMe = true, at = Instant.now(), counter = counterTo != null)
+        data.update { d -> d.copy(proposals = d.proposals.filterNot { it.id == counterTo?.id } + next) }
     }
 
     override suspend fun accept(proposal: ShopProposal, current: RewardChange?) {
-        val rewardId = if (proposal.kind == ProposalKind.Add) proposal.id else proposal.rewardId ?: return
-        val next = when (proposal.kind) {
-            ProposalKind.Add -> RewardChange(rewardId, proposal.name, proposal.price, custom = true, removed = false)
-            ProposalKind.Price -> RewardChange(rewardId, current?.name, proposal.price, current?.custom ?: false, removed = false)
-            ProposalKind.Remove -> RewardChange(rewardId, current?.name, current?.price, current?.custom ?: false, removed = true)
-        }
+        val next = ShopRules.accepted(proposal, current) ?: return
         data.update { d ->
             d.copy(
-                changes = d.changes.filterNot { it.id == rewardId } + next,
+                changes = d.changes.filterNot { it.id == next.id } + next,
                 proposals = d.proposals.filterNot { it.id == proposal.id },
             )
         }

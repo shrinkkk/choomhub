@@ -112,7 +112,8 @@ test('points shop events name what happened and keep each kind separate', () => 
   assert.equal(parseRequest({ event: 'shop', kind: 'steal' }), null);
   assert.equal(parseRequest({ event: 'shop' }), null);
   assert.deepEqual(compose('shop', { senderName: 'Rook', kind: 'used', detail: 'Head massage' }), { title: 'Rook is cashing in a reward', body: 'Head massage' });
-  assert.equal(compose('shop', { senderName: 'Rook', kind: 'suggest_price', detail: 'Playlist · 20 points' }).title, 'Rook suggested a new price');
+  assert.equal(compose('shop', { senderName: 'Rook', kind: 'suggest_edit', detail: 'Playlist · 20 points' }).title, 'Rook suggested changing a reward');
+  assert.equal(compose('shop', { senderName: 'Rook', kind: 'counter', detail: 'Playlist · 15 points' }).title, 'Rook made a counter-offer');
   const msg = fcmMessage('f', 'shop', compose('shop', { kind: 'bought' }), 'bought').message;
   assert.equal(msg.android.notification.channel_id, 'points');
   assert.equal(msg.android.notification.tag, 'shop_bought');
