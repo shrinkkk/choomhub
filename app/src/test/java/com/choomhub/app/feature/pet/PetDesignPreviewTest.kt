@@ -114,7 +114,7 @@ class PetDesignPreviewTest {
         val all = setOf("tree", "heated_bed", "perch", "hammock", "fountain", "fairy_lights", "plants", "rug", "candles", "poster", "moon_lamp", "box", "yarn", "mouse")
         val states = listOf(
             "bare, content" to cat(),
-            "hungry" to cat(n[0] to 10f),
+            "hungry, by the box" to cat(n[0] to 10f) { copy(owned = setOf("box")) },
             "tired" to cat(n[2] to 10f),
             "lonely (hiding)" to cat(n[5] to 5f),
             "dirty litter" to cat(n[3] to 8f),
