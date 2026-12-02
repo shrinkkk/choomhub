@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The laptop's own settings, kept on this phone: your daily goal, the break nudge, and opening it as you sit down. */
+/** The laptop's own settings, kept on this phone: your daily goal, the break nudge, opening it as you sit down, and dimming. */
 @Singleton
 class FocusPrefs @Inject constructor(@ApplicationContext private val context: Context) {
     private val prefs get() = context.getSharedPreferences("focus_room", Context.MODE_PRIVATE)
@@ -22,6 +22,11 @@ class FocusPrefs @Inject constructor(@ApplicationContext private val context: Co
 
     private val _laptopOnSit = MutableStateFlow(prefs.getBoolean(KEY_ON_SIT, false))
     val laptopOnSit: StateFlow<Boolean> = _laptopOnSit
+
+    private val _autoDim = MutableStateFlow(prefs.getBoolean(KEY_DIM, true))
+
+    /** The laptop dims when it's been left alone a minute. */
+    val autoDim: StateFlow<Boolean> = _autoDim
 
     fun setGoalHours(hours: Int) {
         _goalHours.value = hours.coerceIn(1, FocusRules.MAX_GOAL_HOURS)
@@ -38,9 +43,15 @@ class FocusPrefs @Inject constructor(@ApplicationContext private val context: Co
         prefs.edit { putBoolean(KEY_ON_SIT, on) }
     }
 
+    fun setAutoDim(on: Boolean) {
+        _autoDim.value = on
+        prefs.edit { putBoolean(KEY_DIM, on) }
+    }
+
     private companion object {
         const val KEY_GOAL = "goal_hours"
         const val KEY_NUDGE = "break_nudge"
         const val KEY_ON_SIT = "laptop_on_sit"
+        const val KEY_DIM = "laptop_dim"
     }
 }

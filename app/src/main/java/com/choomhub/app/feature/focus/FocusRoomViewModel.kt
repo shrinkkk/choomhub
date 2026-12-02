@@ -142,6 +142,7 @@ class FocusRoomViewModel @Inject constructor(
     val goalHours: StateFlow<Int> = prefs.goalHours
     val breakNudge: StateFlow<Boolean> = prefs.breakNudge
     val laptopOnSit: StateFlow<Boolean> = prefs.laptopOnSit
+    val autoDim: StateFlow<Boolean> = prefs.autoDim
 
     private val _laptopOpen = MutableStateFlow(false)
 
@@ -234,6 +235,8 @@ class FocusRoomViewModel @Inject constructor(
     fun setBreakNudge(on: Boolean) = prefs.setBreakNudge(on)
 
     fun setLaptopOnSit(on: Boolean) = prefs.setLaptopOnSit(on)
+
+    fun setAutoDim(on: Boolean) = prefs.setAutoDim(on)
 
     fun setFocusingOn(text: String) = viewModelScope.launch { controller.setFocusingOn(text) }
 

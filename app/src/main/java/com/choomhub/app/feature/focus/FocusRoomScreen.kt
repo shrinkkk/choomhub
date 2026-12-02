@@ -171,13 +171,16 @@ fun FocusRoomScreen(contentPadding: PaddingValues, onLeft: () -> Unit, viewModel
         val goal by viewModel.goalHours.collectAsStateWithLifecycle()
         val nudge by viewModel.breakNudge.collectAsStateWithLifecycle()
         val onSit by viewModel.laptopOnSit.collectAsStateWithLifecycle()
+        val dims by viewModel.autoDim.collectAsStateWithLifecycle()
         LaptopSettingsPanel(
             goalHours = goal,
             breakNudge = nudge,
             openOnSit = onSit,
+            autoDim = dims,
             onGoal = viewModel::setGoalHours,
             onBreakNudge = viewModel::setBreakNudge,
             onOpenOnSit = viewModel::setLaptopOnSit,
+            onAutoDim = viewModel::setAutoDim,
             onDismiss = { laptopSettings = false },
         )
     }
@@ -188,6 +191,7 @@ fun FocusRoomScreen(contentPadding: PaddingValues, onLeft: () -> Unit, viewModel
 
     if (laptopOpen) {
         BackHandler(onBack = viewModel::closeLaptop)
+        val autoDim by viewModel.autoDim.collectAsStateWithLifecycle()
         LaptopScreen(
             ui = ui.laptop,
             soundKind = soundKind,
@@ -196,6 +200,7 @@ fun FocusRoomScreen(contentPadding: PaddingValues, onLeft: () -> Unit, viewModel
             onSound = { choosingSound = true },
             onSettings = { laptopSettings = true },
             onFocusingOn = { editingFocusingOn = true },
+            autoDim = autoDim,
             modifier = Modifier.padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()),
         )
         return

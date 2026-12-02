@@ -109,12 +109,14 @@ internal fun LaptopScreen(
     onSettings: () -> Unit,
     onFocusingOn: () -> Unit,
     modifier: Modifier = Modifier,
+    autoDim: Boolean = true,
 ) {
     var touchedAt by remember { mutableLongStateOf(0L) }
     var dim by remember { mutableStateOf(false) }
     KeepScreenOn(dim)
-    LaunchedEffect(touchedAt) {
+    LaunchedEffect(touchedAt, autoDim) {
         dim = false
+        if (!autoDim) return@LaunchedEffect
         delay(LAPTOP_DIM_MS)
         dim = true
     }
@@ -444,9 +446,11 @@ internal fun LaptopSettingsPanel(
     goalHours: Int,
     breakNudge: Boolean,
     openOnSit: Boolean,
+    autoDim: Boolean,
     onGoal: (Int) -> Unit,
     onBreakNudge: (Boolean) -> Unit,
     onOpenOnSit: (Boolean) -> Unit,
+    onAutoDim: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     LaptopPanel("SETTINGS", onDismiss, "laptop_settings_panel") {
@@ -458,6 +462,7 @@ internal fun LaptopSettingsPanel(
         }
         SettingToggle("break nudge after 50 min", breakNudge, onBreakNudge, "setting_nudge")
         SettingToggle("open when I sit down", openOnSit, onOpenOnSit, "setting_open_on_sit")
+        SettingToggle("dim when left alone", autoDim, onAutoDim, "setting_auto_dim")
         Spacer(Modifier.height(16.dp))
         Boxed("done", onDismiss, "settings_done", Modifier.align(Alignment.End))
     }
