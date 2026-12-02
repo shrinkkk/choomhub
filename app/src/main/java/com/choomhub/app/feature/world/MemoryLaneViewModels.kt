@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -24,6 +25,8 @@ data class CollectionUi(
     val cover: SnapInfo?,
     /** A delete waiting for a yes: true if you asked, false if they did, null if nobody. */
     val deleteAskedByMe: Boolean? = null,
+    /** The newest photo added goes on top (see [com.choomhub.app.domain.model.SnapCollection.latestCover]). */
+    val latestCover: Boolean = true,
 )
 
 /** What deleting a collection would do, for its confirmation. */
@@ -48,7 +51,7 @@ class MemoryLaneViewModel @Inject constructor(
                 // In the order they were sent, newest first, however late one was added here (a
                 // snap still waiting for the server's clock counts as the newest).
                 val snaps = kept.filter { c.id in it.collections }.sortedByDescending { it.sentAt ?: java.time.Instant.MAX }
-                CollectionUi(c.id, c.name, snaps, SnapRules.coverOf(c, snaps), c.deleteAskedByMe)
+                CollectionUi(c.id, c.name, snaps, SnapRules.coverOf(c, snaps), c.deleteAskedByMe, c.latestCover)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -80,6 +83,19 @@ class MemoryLaneViewModel @Inject constructor(
 
     fun setCover(collectionId: String, snapId: String) {
         viewModelScope.launch { snapRepository.setCover(collectionId, snapId) }
+    }
+
+    /** Whether the newest photo added goes on top; turning it off keeps the one on top now. */
+    fun setLatestCover(collection: CollectionUi, on: Boolean) {
+        viewModelScope.launch { snapRepository.setLatestCover(collection.id, on, collection.cover?.id) }
+    }
+
+    /** One place up (or down) in Memory Lane, for both of you. */
+    fun move(collectionId: String, up: Boolean) {
+        viewModelScope.launch {
+            val now = snapRepository.observeCollections().first()
+            snapRepository.placeCollections(SnapRules.moveCollection(now, collectionId, up))
+        }
     }
 
     /** Whether keeping [snap] in only [chosen] deletes it for good (it'd be in none, and isn't current). */

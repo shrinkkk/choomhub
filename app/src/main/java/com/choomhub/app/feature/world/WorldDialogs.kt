@@ -1,5 +1,10 @@
 package com.choomhub.app.feature.world
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.choomhub.app.core.designsystem.component.ChoomHubSecondaryButton
+import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,29 +56,55 @@ internal fun WorldDialogs(
                     false -> "$partner wants to delete it"
                     null -> null
                 },
-                options = buildList {
-                    add(InkMenuOption("Rename", "collection_rename") { open(WorldDialog.Rename(c.id)) })
+                // Rename, then moving it, then deleting it (or answering an ask), then the cover choice.
+                options = listOf(InkMenuOption("Rename", "collection_rename") { open(WorldDialog.Rename(c.id)) }),
+                onDismissRequest = onDismiss,
+                modifier = Modifier.testTag("collection_menu"),
+                extra = {
+                    val place = collections.indexOfFirst { it.id == c.id }
+                    // Only the moves there's room for: the top one can't go up, the bottom one down.
+                    if (collections.size > 1) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ChoomHubTheme.spacing.sm)) {
+                            if (place > 0) {
+                                ChoomHubSecondaryButton("↑ Move up", { viewModel.move(c.id, up = true) }, Modifier.weight(1f).testTag("collection_move_up"))
+                            }
+                            if (place < collections.lastIndex) {
+                                ChoomHubSecondaryButton("↓ Move down", { viewModel.move(c.id, up = false) }, Modifier.weight(1f).testTag("collection_move_down"))
+                            }
+                        }
+                    }
+                    val wide = Modifier.fillMaxWidth()
                     when (c.deleteAskedByMe) {
-                        null -> add(InkMenuOption("Delete", "collection_delete") { open(WorldDialog.ConfirmDelete(c.id)) })
-                        true -> add(
-                            InkMenuOption("Don't delete it after all", "collection_delete_take_back") {
+                        null -> ChoomHubSecondaryButton("Delete", { open(WorldDialog.ConfirmDelete(c.id)) }, wide.testTag("collection_delete"))
+                        true -> ChoomHubSecondaryButton(
+                            "Don't delete it after all",
+                            {
                                 viewModel.takeBackDelete(c)
                                 onDismiss()
                             },
+                            wide.testTag("collection_delete_take_back"),
                         )
                         false -> {
-                            add(InkMenuOption("Agree to delete it", "collection_delete_agree") { open(WorldDialog.ConfirmDelete(c.id)) })
-                            add(
-                                InkMenuOption("Keep it", "collection_delete_decline") {
+                            ChoomHubSecondaryButton("Agree to delete it", { open(WorldDialog.ConfirmDelete(c.id)) }, wide.testTag("collection_delete_agree"))
+                            ChoomHubSecondaryButton(
+                                "Keep it",
+                                {
                                     viewModel.answerDelete(c, agree = false)
                                     onDismiss()
                                 },
+                                wide.testTag("collection_delete_decline"),
                             )
                         }
                     }
+                    CollectionCheckRow(
+                        "Keep the latest photo as the cover",
+                        checked = c.latestCover,
+                        locked = false,
+                        tag = "collection_latest_cover",
+                        singleLine = false,
+                        onChange = { viewModel.setLatestCover(c, it) },
+                    )
                 },
-                onDismissRequest = onDismiss,
-                modifier = Modifier.testTag("collection_menu"),
             ) { GothicMotifArt(GothicMotif.Candle, Modifier.size(80.dp)) }
         }
 

@@ -353,6 +353,27 @@ describe('snaps and Memory Lane', () => {
     await assertFails(setDoc(doc(db('mallory'), 'couples/c1/collections/k3'), { name: 'x', createdBy: 'mallory', createdAt: serverTimestamp() }));
   });
 
+  test('a collection can follow the newest photo for its cover', async () => {
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/collections/l1'), { name: 'late walks', createdBy: 'alice', createdAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db('bob'), 'couples/c1/collections/l1'), { cover: 's1', latestCover: true }));
+    await assertSucceeds(updateDoc(doc(db('alice'), 'couples/c1/collections/l1'), { cover: 's2', latestCover: false }));
+    await assertFails(updateDoc(doc(db('alice'), 'couples/c1/collections/l1'), { latestCover: 'yes' }));
+  });
+
+  test('either of you can move collections up and down Memory Lane', async () => {
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/collections/m1'), { name: 'one', createdBy: 'alice', createdAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/collections/m2'), { name: 'two', createdBy: 'alice', createdAt: serverTimestamp() }));
+    const fb = db('bob');
+    const b = writeBatch(fb);
+    b.update(doc(fb, 'couples/c1/collections/m1'), { order: 1 });
+    b.update(doc(fb, 'couples/c1/collections/m2'), { order: 0 });
+    await assertSucceeds(b.commit());
+    await assertFails(updateDoc(doc(db('alice'), 'couples/c1/collections/m1'), { order: -1 }));
+    await assertFails(updateDoc(doc(db('alice'), 'couples/c1/collections/m1'), { order: 'first' }));
+    await assertFails(updateDoc(doc(db('alice'), 'couples/c1/collections/m1'), { order: 2, name: 'sneaky' }));
+    await assertFails(updateDoc(doc(db('mallory'), 'couples/c1/collections/m1'), { order: 0 }));
+  });
+
   test('collections get a cover, and deleting one takes both of you', async () => {
     const ref = (uid) => doc(db(uid), 'couples/c1/collections/k1');
     await assertSucceeds(setDoc(ref('alice'), { name: 'crows', createdBy: 'alice', createdAt: serverTimestamp() }));

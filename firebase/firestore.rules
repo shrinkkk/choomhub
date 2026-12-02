@@ -19,7 +19,7 @@ rules_version = '2';
 //   couples/{coupleId}/gestures/{id}   -> { kind, from, sentAt }     append-only history
 //   couples/{coupleId}/snaps/{id}      -> { from, caption, sentAt, width, height, thumb, collections, kept, addedBy {collectionId: member}, reactions }
 //   couples/{coupleId}/snaps/{id}/image/full -> { data }            the full JPEG
-//   couples/{coupleId}/collections/{id} -> { name, createdBy, createdAt, cover?, deleteAskedBy? }  Memory Lane; cover is a snap id
+//   couples/{coupleId}/collections/{id} -> { name, createdBy, createdAt, cover?, latestCover?, deleteAskedBy?, order? }  Memory Lane; cover is a snap id (latestCover: the newest added goes on top), order its place
 //   couples/{coupleId}/points/{id}     -> { from, to, amount (±1..10), reason, at }  append-only points ledger
 //   couples/{coupleId}/focus/{uid}     -> { state, bankedMs, focusSince, breakEndsAt, focusingOn?, updatedAt }  focus room session
 //   couples/{coupleId}/focusTotals/{uid} -> { totalMs, weekMs, weekStart, dayMs?, day?, pointHours, togetherMs?, paidMs?, togetherPaidMs? }  focus so far (paidMs: how much of it is paid in points)
@@ -340,13 +340,19 @@ service cloud.firestore {
           && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
           && request.resource.data.createdBy == self()
           && request.resource.data.createdAt == request.time;
-        // Rename, or pick the snap shown on top of the stack.
+        // Rename, pick the snap shown on top of the stack, or let the newest one added go on top.
         allow update: if isMember(coupleId) && ((
-          onlyChanged(['name', 'cover'])
+          onlyChanged(['name', 'cover', 'latestCover'])
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
           && (request.resource.data.get('cover', null) == null
               || (request.resource.data.cover is string && request.resource.data.cover.size() <= 64))
+          && request.resource.data.get('latestCover', true) is bool
+        ) || (
+          // Moving it up or down Memory Lane (either of you).
+          onlyChanged(['order'])
+          && request.resource.data.order is int
+          && request.resource.data.order >= 0 && request.resource.data.order < 500
         ) || (
           // Asking to delete it (as yourself, when nobody has), or clearing the ask (taking
           // yours back, or keeping it when they asked).

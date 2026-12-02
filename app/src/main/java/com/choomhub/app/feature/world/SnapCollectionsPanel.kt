@@ -148,9 +148,9 @@ internal fun SnapCollectionsPanel(
     }
 }
 
-/** One collection in the list: an inked tick box, its name, and a padlock when it isn't yours to untick. */
+/** An inked tick box and its words (a collection's name, with a padlock when it isn't yours to untick; or a choice). */
 @Composable
-private fun CollectionCheckRow(name: String, checked: Boolean, locked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+internal fun CollectionCheckRow(name: String, checked: Boolean, locked: Boolean, tag: String, singleLine: Boolean = true, onChange: (Boolean) -> Unit) {
     val colors = ChoomHubTheme.colors
     Row(
         Modifier
@@ -186,7 +186,7 @@ private fun CollectionCheckRow(name: String, checked: Boolean, locked: Boolean, 
             name,
             style = MaterialTheme.typography.bodyLarge,
             color = if (checked && !locked) colors.textMain else colors.textSecondary,
-            maxLines = 1,
+            maxLines = if (singleLine) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

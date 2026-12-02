@@ -7,12 +7,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -20,6 +22,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
 import com.choomhub.app.domain.model.SnapCollection
+import com.choomhub.app.domain.model.SnapRules
 import com.choomhub.app.feature.snaps.KeepPicker
 import com.choomhub.app.feature.world.MemoryLaneViewModel
 import com.choomhub.app.feature.world.OurWorldScreen
@@ -89,6 +92,27 @@ class MemoryLaneDialogsTest {
         rule.onNodeWithTag("dialog_confirm").performClick()
         rule.waitForIdle()
         assertEquals(listOf("puddles"), snaps.collections.value.map { it.name })
+    }
+
+    @Test
+    fun collectionsMoveUpAndDownAndCanFollowTheNewestPhoto() {
+        snaps.collections.value = listOf(
+            SnapCollection("k1", "late walks", Instant.parse("2026-11-01T10:00:00Z")),
+            SnapCollection("k2", "rocks", Instant.parse("2026-11-02T10:00:00Z")),
+        )
+        showOurWorld()
+        // The bottom one can only go up.
+        rule.onNodeWithTag("collection_card_rocks").performTouchInput { longClick() }
+        rule.onNodeWithTag("collection_move_down").assertDoesNotExist()
+        rule.onNodeWithTag("collection_latest_cover").assertIsOn()
+        captureDialog("lane_collection_menu")
+        rule.onNodeWithTag("collection_move_up").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("rocks", "late walks"), SnapRules.ordered(snaps.collections.value).map { it.name })
+        // Unticking keeps whatever's on top now as the cover, for good.
+        rule.onNodeWithTag("collection_latest_cover").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(false, snaps.collections.value.first { it.id == "k2" }.latestCover)
     }
 
     @Test

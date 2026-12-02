@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -121,17 +123,23 @@ fun InkMenu(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     whisper: String? = null,
+    /** Anything else the menu holds (a row of small buttons, a checkbox), below the options. */
+    extra: @Composable ColumnScope.() -> Unit = {},
     art: @Composable () -> Unit,
 ) {
     val spacing = ChoomHubTheme.spacing
     InkPanel(onDismissRequest, modifier) {
-        InkPanelHeading(title, whisper, art)
-        Spacer(Modifier.height(spacing.lg))
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-            options.forEach { option ->
-                ChoomHubSecondaryButton(text = option.label, onClick = option.onClick, modifier = Modifier.fillMaxWidth().testTag(option.tag))
+        // A long menu scrolls on a small phone.
+        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            InkPanelHeading(title, whisper, art)
+            Spacer(Modifier.height(spacing.lg))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                options.forEach { option ->
+                    ChoomHubSecondaryButton(text = option.label, onClick = option.onClick, modifier = Modifier.fillMaxWidth().testTag(option.tag))
+                }
+                extra()
+                InkQuietButton("Never mind", onDismissRequest, Modifier.testTag("dialog_dismissive"))
             }
-            InkQuietButton("Never mind", onDismissRequest, Modifier.testTag("dialog_dismissive"))
         }
     }
 }
@@ -212,7 +220,6 @@ fun InkTypeToConfirmDialog(
             label = "Type it here",
             supportingText = error,
             isError = error != null,
-            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
             onDone = { if (matches && !busy) onConfirm() },
             modifier = Modifier.fillMaxWidth().testTag("dialog_phrase"),
         )

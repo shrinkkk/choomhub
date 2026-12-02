@@ -22,6 +22,7 @@ interface SnapRepository {
     /** Sends it, already kept in [keepIn] (you count as the one who put it there). */
     suspend fun send(snap: PreparedSnap, caption: String?, keepIn: List<String> = emptyList()): SnapSendResult
 
+    /** The collections in Memory Lane's order (see [com.choomhub.app.domain.model.SnapRules.ordered]). */
     fun observeCollections(): Flow<List<SnapCollection>>
 
     /** Every kept snap (for Memory Lane), newest first. */
@@ -33,13 +34,22 @@ interface SnapRepository {
     /** Your reaction to a snap (any one emoji, see [com.choomhub.app.domain.model.SnapRules.isReaction]); null removes it. */
     suspend fun react(snapId: String, reaction: String?)
 
-    /** Keeps a snap in a collection, with you as the one who put it there. */
+    /** Keeps a snap in a collection, with you as the one who put it there (and on top, if the collection follows the newest). */
     suspend fun addToCollection(snapId: String, collectionId: String)
 
     suspend fun renameCollection(collectionId: String, name: String)
 
-    /** The snap shown on top of the collection's stack. */
+    /** The snap shown on top of the collection's stack, chosen by you (so it stops following the newest). */
     suspend fun setCover(collectionId: String, snapId: String)
+
+    /**
+     * Whether the newest photo added becomes the cover. Turning it off keeps [shownCover] (what's on
+     * top now) as the cover.
+     */
+    suspend fun setLatestCover(collectionId: String, on: Boolean, shownCover: String?)
+
+    /** New places in Memory Lane, from [com.choomhub.app.domain.model.SnapRules.moveCollection], written together. */
+    suspend fun placeCollections(places: Map<String, Int>)
 
     /**
      * Takes [snap] out of one collection (only if you put it there). If that leaves it in none and

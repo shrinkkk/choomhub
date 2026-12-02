@@ -11,6 +11,7 @@ import com.choomhub.app.domain.model.memberIdOrNull
 import com.choomhub.app.domain.repository.SnapRepository
 import com.choomhub.app.domain.repository.SpaceRepository
 import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -92,6 +93,7 @@ class FirestoreSnapRepository @Inject constructor(
             ),
         )
         batch.set(image(coupleId, ref.id), mapOf("data" to Blob.fromBytes(snap.full)))
+        coverWhereLatest(coupleId, ref.id, keepIn).forEach { (doc, fields) -> batch.update(doc, fields) }
         // Not awaited: it shows at once and uploads when there's a connection.
         batch.commit()
         // Removing the old ones is a separate batch: if one was kept in the meantime the rules
@@ -118,8 +120,11 @@ class FirestoreSnapRepository @Inject constructor(
                         doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.toInstant(),
                         cover = doc.getString("cover"),
                         deleteAskedByMe = doc.getString("deleteAskedBy")?.let { it == me },
+                        order = doc.getLong("order")?.toInt(),
+                        // Collections from before the choice existed follow the newest unless a cover was picked.
+                        latestCover = doc.getBoolean("latestCover") ?: (doc.getString("cover") == null),
                     )
-                }
+                }.let(SnapRules::ordered)
             }
     }.distinctUntilChanged()
 
@@ -149,9 +154,20 @@ class FirestoreSnapRepository @Inject constructor(
         val space = spaceRepository.observeSpace().first()
         val coupleId = space.coupleIdOrNull ?: return
         val me = space.memberIdOrNull ?: return
-        snaps(coupleId).document(snapId).update(
+        val batch = db.batch()
+        batch.update(
+            snaps(coupleId).document(snapId),
             mapOf("collections" to FieldValue.arrayUnion(collectionId), "kept" to true, "addedBy.$collectionId" to me),
         )
+        coverWhereLatest(coupleId, snapId, listOf(collectionId)).forEach { (doc, fields) -> batch.update(doc, fields) }
+        batch.commit()
+    }
+
+    /** The collections among [ids] that follow the newest photo: [snapId] goes on top of each. */
+    private suspend fun coverWhereLatest(coupleId: String, snapId: String, ids: List<String>): List<Pair<DocumentReference, Map<String, Any>>> {
+        if (ids.isEmpty()) return emptyList()
+        val following = observeCollections().first().filter { it.id in ids && it.latestCover }
+        return following.map { couple(coupleId).collection("collections").document(it.id) to mapOf("cover" to snapId, "latestCover" to true) }
     }
 
     override suspend fun renameCollection(collectionId: String, name: String) {
@@ -161,7 +177,23 @@ class FirestoreSnapRepository @Inject constructor(
 
     override suspend fun setCover(collectionId: String, snapId: String) {
         val coupleId = spaceRepository.observeSpace().first().coupleIdOrNull ?: return
-        couple(coupleId).collection("collections").document(collectionId).update("cover", snapId)
+        couple(coupleId).collection("collections").document(collectionId).update(mapOf("cover" to snapId, "latestCover" to false))
+    }
+
+    override suspend fun setLatestCover(collectionId: String, on: Boolean, shownCover: String?) {
+        val coupleId = spaceRepository.observeSpace().first().coupleIdOrNull ?: return
+        // On: until a photo is added, the newest in it is on top. Off: what's on top stays.
+        val cover: Any = if (on) FieldValue.delete() else shownCover ?: FieldValue.delete()
+        couple(coupleId).collection("collections").document(collectionId).update(mapOf("latestCover" to on, "cover" to cover))
+    }
+
+    override suspend fun placeCollections(places: Map<String, Int>) {
+        if (places.isEmpty()) return
+        val coupleId = spaceRepository.observeSpace().first().coupleIdOrNull ?: return
+        val collections = couple(coupleId).collection("collections")
+        val batch = db.batch()
+        places.forEach { (id, order) -> batch.update(collections.document(id), "order", order) }
+        batch.commit()
     }
 
     override suspend fun removeFromCollection(snap: SnapInfo, collectionId: String) {

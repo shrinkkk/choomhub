@@ -15,6 +15,28 @@ class MemoryLaneRulesTest {
         SnapInfo(id, mine, null, t0.plusSeconds(minutes * 60), 4, 3, null, collections.toList())
 
     @Test
+    fun collectionsKeepTheirPlacesAndMoveOneAtATime() {
+        val a = SnapCollection("a", "crows", t0)
+        val b = SnapCollection("b", "rain", t0.plusSeconds(60))
+        val c = SnapCollection("c", "rocks", t0.plusSeconds(120))
+        // Never moved: oldest first.
+        val start = SnapRules.ordered(listOf(c, a, b))
+        assertEquals(listOf("a", "b", "c"), start.map { it.id })
+        // Rocks up one: every collection gets its place, so the order holds from here on.
+        val places = SnapRules.moveCollection(start, "c", up = true)
+        assertEquals(mapOf("a" to 0, "b" to 2, "c" to 1), places)
+        val moved = start.map { it.copy(order = places[it.id] ?: it.order) }
+        // A collection made after that goes at the end.
+        val d = SnapCollection("d", "new", t0.plusSeconds(600))
+        assertEquals(listOf("a", "c", "b", "d"), SnapRules.ordered(moved + d).map { it.id })
+        // Already at the top (or bottom): nothing to write.
+        assertEquals(emptyMap<String, Int>(), SnapRules.moveCollection(SnapRules.ordered(moved), "a", up = true))
+        assertEquals(emptyMap<String, Int>(), SnapRules.moveCollection(SnapRules.ordered(moved), "b", up = false))
+        // Moving rocks back down changes just the two.
+        assertEquals(mapOf("c" to 2, "b" to 1), SnapRules.moveCollection(SnapRules.ordered(moved), "c", up = false))
+    }
+
+    @Test
     fun theNewestSnapOfEachPersonIsCurrent() {
         val oldTheirs = snap("a", false, 0, "k")
         val newTheirs = snap("b", false, 10)

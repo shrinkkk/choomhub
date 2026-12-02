@@ -23,6 +23,8 @@ class LocalSnapRepository @Inject constructor() : SnapRepository {
     override suspend fun addToCollection(snapId: String, collectionId: String) = Unit
     override suspend fun renameCollection(collectionId: String, name: String) = Unit
     override suspend fun setCover(collectionId: String, snapId: String) = Unit
+    override suspend fun placeCollections(places: Map<String, Int>) = Unit
+    override suspend fun setLatestCover(collectionId: String, on: Boolean, shownCover: String?) = Unit
     override suspend fun removeFromCollection(snap: SnapInfo, collectionId: String) = Unit
     override suspend fun askToDeleteCollection(collectionId: String) = Unit
     override suspend fun takeBackDeleteCollection(collectionId: String) = Unit

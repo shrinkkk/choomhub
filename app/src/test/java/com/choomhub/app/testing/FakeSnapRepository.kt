@@ -31,10 +31,11 @@ class FakeSnapRepository(var refusal: String? = null) : SnapRepository {
         snaps.update { list ->
             list.filterNot { it.fromMe && !it.isKept } + SnapInfo(id, true, caption, Instant.now(), snap.width, snap.height, snap.thumb, keepIn, addedByMe = keepIn.toSet())
         }
+        coverWhereLatest(id, keepIn)
         return SnapSendResult.Sent
     }
 
-    override fun observeCollections(): Flow<List<SnapCollection>> = collections
+    override fun observeCollections(): Flow<List<SnapCollection>> = collections.map(SnapRules::ordered)
     override fun observeKept(): Flow<List<SnapInfo>> = snaps.map { list -> list.filter { it.isKept } }
 
     override suspend fun createCollection(name: String): String {
@@ -51,6 +52,11 @@ class FakeSnapRepository(var refusal: String? = null) : SnapRepository {
         snaps.update { list ->
             list.map { if (it.id == snapId && collectionId !in it.collections) it.copy(collections = it.collections + collectionId, addedByMe = it.addedByMe + collectionId) else it }
         }
+        coverWhereLatest(snapId, listOf(collectionId))
+    }
+
+    private fun coverWhereLatest(snapId: String, ids: List<String>) {
+        collections.update { list -> list.map { if (it.id in ids && it.latestCover) it.copy(cover = snapId) else it } }
     }
 
     override suspend fun renameCollection(collectionId: String, name: String) {
@@ -58,7 +64,15 @@ class FakeSnapRepository(var refusal: String? = null) : SnapRepository {
     }
 
     override suspend fun setCover(collectionId: String, snapId: String) {
-        collections.update { list -> list.map { if (it.id == collectionId) it.copy(cover = snapId) else it } }
+        collections.update { list -> list.map { if (it.id == collectionId) it.copy(cover = snapId, latestCover = false) else it } }
+    }
+
+    override suspend fun setLatestCover(collectionId: String, on: Boolean, shownCover: String?) {
+        collections.update { list -> list.map { if (it.id == collectionId) it.copy(latestCover = on, cover = if (on) null else shownCover) else it } }
+    }
+
+    override suspend fun placeCollections(places: Map<String, Int>) {
+        collections.update { list -> list.map { c -> places[c.id]?.let { c.copy(order = it) } ?: c } }
     }
 
     override suspend fun removeFromCollection(snap: SnapInfo, collectionId: String) {

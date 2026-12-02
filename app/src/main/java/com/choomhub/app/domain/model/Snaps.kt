@@ -45,6 +45,13 @@ data class SnapCollection(
     val cover: String? = null,
     /** Someone asked to delete it: true if it was you, false if them, null if nobody. It goes only when the other agrees. */
     val deleteAskedByMe: Boolean? = null,
+    /** Its place in Memory Lane once either of you has moved one; null until then (it goes after those, oldest first). */
+    val order: Int? = null,
+    /**
+     * The newest photo put in it becomes the cover, again with each one added; off once you pick
+     * a cover yourself. (On by default: a collection nobody has chosen a cover for.)
+     */
+    val latestCover: Boolean = true,
 )
 
 /** A photo ready to send: compressed full image and thumbnail. */
@@ -173,6 +180,24 @@ object SnapRules {
     /** Ticking [chosen] leaves [snap] in no collection and it isn't anyone's current snap: it goes for good. */
     fun deletesForGood(snap: SnapInfo, chosen: Set<String>, recent: List<SnapInfo>): Boolean =
         keptAfter(snap, chosen).isEmpty() && !isCurrent(snap, recent)
+
+    /** Collections in Memory Lane's order: the places you've given them, then the rest oldest first. */
+    fun ordered(collections: List<SnapCollection>): List<SnapCollection> =
+        collections.sortedWith(compareBy<SnapCollection, Int?>(nullsLast()) { it.order }.thenBy(nullsLast()) { it.createdAt })
+
+    /**
+     * Moving [id] one place up (or down) in [collections] (already [ordered]): the new place of each
+     * collection whose place changes, or nothing if it's already at that end.
+     */
+    fun moveCollection(collections: List<SnapCollection>, id: String, up: Boolean): Map<String, Int> {
+        val list = collections.toMutableList()
+        val i = list.indexOfFirst { it.id == id }
+        val j = if (up) i - 1 else i + 1
+        if (i < 0 || j !in list.indices) return emptyMap()
+        list.add(j, list.removeAt(i))
+        // Everyone gets a place (not just the two swapped), so the ones never moved stay put too.
+        return list.withIndex().filter { (index, c) -> c.order != index }.associate { (index, c) -> c.id to index }
+    }
 
     /** The snap shown on top of a collection's stack: its chosen cover if it's still in there, else the newest. */
     fun coverOf(collection: SnapCollection, snaps: List<SnapInfo>): SnapInfo? =
