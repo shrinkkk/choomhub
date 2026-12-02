@@ -168,16 +168,22 @@ fun PetApartment(state: PetState, now: Instant, modifier: Modifier = Modifier, o
     }
     BoxWithConstraints(modifier.aspectRatio(W / H).testTag("pet_apartment")) {
         val unit = maxWidth / W
+        val walking = walk.value < 1f
+        // The box is in front of the cat only while it's sitting in it; anywhere else (it sits
+        // further forward, on the floor) the box is behind it.
+        val inBox = shown.spot == CatSpot.Box && !walking
         Canvas(Modifier.fillMaxSize()) {
             val s = size.width / W
-            scale(s, s, pivot = Offset.Zero) { drawRoom(state, now, sky, frame) }
+            scale(s, s, pivot = Offset.Zero) {
+                drawRoom(state, now, sky, frame)
+                if (state.has("box") && !inBox) drawCardboardBox()
+            }
         }
         val build = when {
             PetRules.isKitten(state, now) -> PetBuild.Kitten
             PetRules.isChonky(state) -> PetBuild.Chonky
             else -> PetBuild.Cat
         }
-        val walking = walk.value < 1f
         val (anchor, catSize) = if (walking) {
             val x = walkFrom + (spotFloorX(shown.spot) - walkFrom) * walk.value
             Offset(x, 90f) to 21f
@@ -213,7 +219,10 @@ fun PetApartment(state: PetState, now: Instant, modifier: Modifier = Modifier, o
         // In front of the cat: the box's front and the bed's rim, so it sits in them.
         Canvas(Modifier.fillMaxSize()) {
             val s = size.width / W
-            scale(s, s, pivot = Offset.Zero) { drawForeground(state, shown.spot, walking, frame) }
+            scale(s, s, pivot = Offset.Zero) {
+                drawForeground(state, shown.spot, walking, frame)
+                if (inBox) drawCardboardBox()
+            }
         }
     }
 }
@@ -699,10 +708,12 @@ private fun DrawScope.drawForeground(state: PetState, spot: CatSpot, walking: Bo
             drawArc(if (state.has("heated_bed")) Color(0xFF6E3445) else Room.Plum, 0f, 180f, true, Offset(33f, 75f), Size(20f, 6.4f))
         }
     }
-    if (state.has("box")) {
-        drawRect(Color(0xFF8C6F4E), Offset(55f, 72f), Size(14f, 9f))
-        drawRect(Color(0xFF7A5E40), Offset(55f, 72f), Size(14f, 1.2f))
-        drawPath(Path().apply { moveTo(55f, 72f); lineTo(52f, 69f); lineTo(53f, 72f); close() }, Color(0xFF7A5E40))
-        drawPath(Path().apply { moveTo(69f, 72f); lineTo(72f, 69f); lineTo(71f, 72f); close() }, Color(0xFF7A5E40))
-    }
+}
+
+/** The cardboard box, flaps open (its front, in front of the cat when it's sitting in it). */
+private fun DrawScope.drawCardboardBox() {
+    drawRect(Color(0xFF8C6F4E), Offset(55f, 72f), Size(14f, 9f))
+    drawRect(Color(0xFF7A5E40), Offset(55f, 72f), Size(14f, 1.2f))
+    drawPath(Path().apply { moveTo(55f, 72f); lineTo(52f, 69f); lineTo(53f, 72f); close() }, Color(0xFF7A5E40))
+    drawPath(Path().apply { moveTo(69f, 72f); lineTo(72f, 69f); lineTo(71f, 72f); close() }, Color(0xFF7A5E40))
 }
