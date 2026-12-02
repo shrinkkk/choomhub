@@ -27,7 +27,6 @@ import com.choomhub.app.feature.home.AwardUi
 import com.choomhub.app.domain.model.PointRules
 import com.choomhub.app.core.designsystem.component.ChoomHubTextField
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -516,7 +515,6 @@ private fun PointsForm(
             value = reason,
             onValueChange = { reason = it.take(PointRules.MAX_REASON) },
             label = "What for (optional)",
-            capitalization = KeyboardCapitalization.Sentences,
             onDone = submit,
             modifier = Modifier.fillMaxWidth().testTag("award_reason"),
         )

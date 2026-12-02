@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,6 +98,7 @@ fun OnboardingContent(
                 value = state.input,
                 onValueChange = onInputChange,
                 label = "Their name",
+                capitalization = KeyboardCapitalization.Words,
                 supportingText = "${NameRules.clean(state.input).length}/${NameRules.MAX_LENGTH}",
                 onDone = onContinue,
                 modifier = Modifier.fillMaxWidth().testTag("onboarding_field"),

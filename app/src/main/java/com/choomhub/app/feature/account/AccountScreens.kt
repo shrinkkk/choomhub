@@ -1,5 +1,6 @@
 package com.choomhub.app.feature.account
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.choomhub.app.core.designsystem.component.OneLineText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,6 +116,7 @@ fun PairingContent(
             value = InviteCodes.display(state.codeInput),
             onValueChange = onCodeChange,
             label = "Invite code",
+            capitalization = KeyboardCapitalization.Characters,
             onDone = onJoin,
             modifier = Modifier.fillMaxWidth().testTag("pairing_code"),
         )

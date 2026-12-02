@@ -24,7 +24,8 @@ fun ChoomHubTextField(
     isError: Boolean = false,
     onDone: () -> Unit = {},
     keyboardType: KeyboardType = KeyboardType.Text,
-    capitalization: KeyboardCapitalization = KeyboardCapitalization.Words,
+    /** Ordinary typing: a capital to start each sentence. Names ask for [KeyboardCapitalization.Words]. */
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     singleLine: Boolean = true,
     /** The big single-line text (names, sign-in); false for everyday form rows, like the multi-line boxes. */
     large: Boolean = true,

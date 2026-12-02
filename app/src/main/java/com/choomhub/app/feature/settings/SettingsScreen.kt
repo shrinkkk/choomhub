@@ -1,5 +1,6 @@
 package com.choomhub.app.feature.settings
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.choomhub.app.domain.model.SpaceNameRules
 import com.choomhub.app.core.designsystem.component.OneLineText
 import android.Manifest
@@ -457,6 +458,7 @@ private fun InlineRename(
             label = label,
             supportingText = error ?: hint,
             isError = error != null,
+            capitalization = KeyboardCapitalization.Words,
             onDone = save,
             modifier = Modifier.fillMaxWidth().testTag("${tag}_field"),
         )

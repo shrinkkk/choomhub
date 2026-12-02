@@ -456,7 +456,7 @@ fun MeetupScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: M
         }
         Field("Note") {
             var note by rememberSaveable(meetup.id) { mutableStateOf(meetup.note.orEmpty()) }
-            ChoomHubTextField(note, { note = it.take(MeetupRules.MAX_NOTE); viewModel.setNote(note) }, label = "Anything to remember", singleLine = false, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, modifier = Modifier.fillMaxWidth().testTag("meetup_note"))
+            ChoomHubTextField(note, { note = it.take(MeetupRules.MAX_NOTE); viewModel.setNote(note) }, label = "Anything to remember", singleLine = false, modifier = Modifier.fillMaxWidth().testTag("meetup_note"))
         }
         Spacer(Modifier.height(18.dp))
         ChoomHubPrimaryButton("Pin it in the archive", { viewModel.pinned(); onBack() }, Modifier.fillMaxWidth().testTag("meetup_done"))
@@ -616,7 +616,6 @@ private fun LinesEditor(
                 { text = it.take(maxLength); onChange(index, text) },
                 label = placeholder(index),
                 large = false,
-                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                 modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.testTag(if (index == 0) tag else "${tag}_$index"),
             )
             if (shown.size > 1 || line.isNotBlank()) {

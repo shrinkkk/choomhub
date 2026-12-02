@@ -1,5 +1,6 @@
 package com.choomhub.app.feature.pet
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.choomhub.app.core.designsystem.component.GestureRow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -371,6 +372,7 @@ private fun Adoption(ui: PetUi, onProposeName: (String) -> Unit, onAdopt: (Strin
                     onValueChange = { name = it.take(PetRules.MAX_NAME) },
                     label = "Name",
                     supportingText = "${name.trim().length}/${PetRules.MAX_NAME}",
+                    capitalization = KeyboardCapitalization.Words,
                     modifier = Modifier.fillMaxWidth().testTag("pet_name_field"),
                     onDone = {
                         if (PetRules.cleanName(name) != null) {
