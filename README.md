@@ -80,7 +80,7 @@ being sugary. The feature roadmap lives in [docs/ROADMAP.md](docs/ROADMAP.md).
     double.
   - Tap your **laptop** for a quiet screen with the timer, what you're focusing on (shared), your
     next point, how they're doing, a today / this week / points scoreboard and a daily goal. It
-    keeps the screen on and dims when left alone.
+    keeps the screen on, and can dim when left alone (off unless you turn it on).
   - Optional background sounds, made on the phone and off until you pick one: fire and rain,
     quiet rain, waves, and white, pink or brown noise.
 - **The points shop**: spend points on rewards your partner owes you. New rewards and price

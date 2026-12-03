@@ -280,9 +280,24 @@ class FocusRoomFlowTest {
     }
 
     @Test
+    fun theLaptopStaysBrightUntilDimmingIsTurnedOn() {
+        enterRoom()
+        tapMyLaptop()
+        composeRule.mainClock.advanceTimeBy(LAPTOP_DIM_MS + 1_000)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("laptop_dimmed").assertDoesNotExist()
+        composeRule.onNodeWithTag("laptop_settings").performClick()
+        composeRule.onNodeWithTag("setting_auto_dim").assertTextContains("off")
+    }
+
+    @Test
     fun theLaptopDimsWhenLeftAloneAndATapWakesIt() {
         enterRoom()
         tapMyLaptop()
+        composeRule.onNodeWithTag("laptop_settings").performClick()
+        composeRule.onNodeWithTag("setting_auto_dim").performClick()
+        composeRule.onNodeWithTag("settings_done").performClick()
+        composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(LAPTOP_DIM_MS + 1_000)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("laptop_dimmed").assertExists()

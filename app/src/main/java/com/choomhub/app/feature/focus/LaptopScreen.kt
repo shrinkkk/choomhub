@@ -109,7 +109,7 @@ internal fun LaptopScreen(
     onSettings: () -> Unit,
     onFocusingOn: () -> Unit,
     modifier: Modifier = Modifier,
-    autoDim: Boolean = true,
+    autoDim: Boolean = false,
 ) {
     var touchedAt by remember { mutableLongStateOf(0L) }
     var dim by remember { mutableStateOf(false) }

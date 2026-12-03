@@ -23,9 +23,9 @@ class FocusPrefs @Inject constructor(@ApplicationContext private val context: Co
     private val _laptopOnSit = MutableStateFlow(prefs.getBoolean(KEY_ON_SIT, false))
     val laptopOnSit: StateFlow<Boolean> = _laptopOnSit
 
-    private val _autoDim = MutableStateFlow(prefs.getBoolean(KEY_DIM, true))
+    private val _autoDim = MutableStateFlow(prefs.getBoolean(KEY_DIM, false))
 
-    /** The laptop dims when it's been left alone a minute. */
+    /** The laptop dims when it's been left alone a minute. Off until you turn it on. */
     val autoDim: StateFlow<Boolean> = _autoDim
 
     fun setGoalHours(hours: Int) {
