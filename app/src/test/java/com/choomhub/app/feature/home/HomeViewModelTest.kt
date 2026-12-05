@@ -77,6 +77,7 @@ class HomeViewModelTest {
         assertEquals(Mood.Cozy.option, state.partner?.mood)
         assertNull("blank notes are hidden", state.partner?.note)
         assertEquals("5 min ago", state.partner?.updatedLabel)
+        assertEquals(now.minus(Duration.ofMinutes(5)).atZone(zone), state.partner?.updatedAt)
         assertEquals("2 h ago", state.snap?.relativeLabel)
         assertTrue(state.snap!!.isNew)
         assertEquals("s1", state.snap!!.id)

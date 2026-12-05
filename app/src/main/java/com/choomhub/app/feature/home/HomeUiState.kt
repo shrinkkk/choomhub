@@ -48,6 +48,8 @@ data class PartnerMoodUi(
     val mood: MoodOption,
     val note: String?,
     val updatedLabel: String,
+    /** When they last changed it, for the exact time under the card. */
+    val updatedAt: ZonedDateTime,
 )
 
 data class SnapUi(
@@ -76,6 +78,7 @@ internal fun HomeSnapshot.toUiState(clock: Clock): HomeUiState.Ready {
                 mood = it.mood,
                 note = it.note?.takeIf(String::isNotBlank),
                 updatedLabel = TimeLabels.relative(it.updatedAt ?: now, now, zone),
+                updatedAt = (it.updatedAt ?: now).atZone(zone),
             )
         },
         snap = partnerSnap?.let {

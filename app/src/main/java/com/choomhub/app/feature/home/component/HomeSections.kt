@@ -177,7 +177,12 @@ private fun PartnerMoodBody(partner: PartnerMoodUi) {
             Text(text = partner.note, style = ChoomHubTextStyles.Handwritten, color = colors.textMain)
         }
         Spacer(Modifier.height(ChoomHubTheme.spacing.md))
-        Text("updated ${partner.updatedLabel}", style = MaterialTheme.typography.labelSmall, color = colors.textFaint)
+        Text(
+            "updated " + TimeLabels.agoWithTime(partner.updatedLabel, partner.updatedAt, DateFormat.is24HourFormat(LocalContext.current)),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textFaint,
+            modifier = Modifier.testTag("partner_mood_updated"),
+        )
     }
 }
 
@@ -233,10 +238,10 @@ internal fun LatestSnapSection(
                 }
                 Spacer(Modifier.height(ChoomHubTheme.spacing.sm))
                 Text(
-                    text = "received ${snap.relativeLabel} \u00B7 tap to open",
+                    text = "received " + TimeLabels.agoWithTime(snap.relativeLabel, snap.sentAt, DateFormat.is24HourFormat(LocalContext.current)) + " \u00B7 tap to open",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textFaint,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).testTag("latest_snap_received"),
                 )
             }
             Spacer(Modifier.height(ChoomHubTheme.spacing.md))

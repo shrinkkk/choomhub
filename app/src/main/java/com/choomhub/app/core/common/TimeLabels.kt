@@ -34,6 +34,10 @@ object TimeLabels {
         return DateTimeFormatter.ofPattern(pattern, locale).format(time).lowercase(locale)
     }
 
+    /** e.g. "2 h ago · 2:48 am": how long ago, with the exact time beside it so it's always there. */
+    fun agoWithTime(relative: String, time: ZonedDateTime, use24Hour: Boolean, locale: Locale = Locale.getDefault()): String =
+        "$relative \u00B7 ${clockTime(time, use24Hour, locale)}"
+
     /** e.g. "Sat 14 Dec, 7:30 pm": the meetup time as it appears in a notification. */
     fun meetupMoment(time: ZonedDateTime, locale: Locale = Locale.getDefault()): String =
         DateTimeFormatter.ofPattern("EEE d MMM", locale).format(time) + ", " + clockTime(time, use24Hour = false, locale = locale)

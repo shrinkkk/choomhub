@@ -46,4 +46,13 @@ class TimeLabelsTest {
         assertEquals("20:41", TimeLabels.clockTime(time, use24Hour = true, locale = Locale.UK))
         assertEquals("8:41 pm", TimeLabels.clockTime(time, use24Hour = false, locale = Locale.UK))
     }
+
+    @Test
+    fun `the exact time sits beside how long ago, even a week on`() {
+        val time = ZonedDateTime.of(2026, 11, 24, 2, 48, 0, 0, zone)
+        assertEquals("2 h ago \u00B7 2:48 am", TimeLabels.agoWithTime("2 h ago", time, use24Hour = false, locale = Locale.UK))
+        val weekOn = time.plusDays(8).toInstant()
+        val ago = TimeLabels.relative(time.toInstant(), weekOn, zone, Locale.UK)
+        assertEquals("24 Nov \u00B7 02:48", TimeLabels.agoWithTime(ago, time, use24Hour = true, locale = Locale.UK))
+    }
 }
