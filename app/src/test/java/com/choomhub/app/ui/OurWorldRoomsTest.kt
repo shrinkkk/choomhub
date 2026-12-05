@@ -265,6 +265,45 @@ class OurWorldRoomsTest {
     }
 
     @Test
+    fun aRecordsTagAsksBeforeSpotifyAndTheRecordItselfDoesNothing() {
+        (songs as LocalSongRepository).songs.value = SongPair(
+            mine = null,
+            theirs = SharedSong("7GhIk7Il098yCjg4BQjzvb", "Sent by Wren", "Somebody", null, Instant.parse("2026-11-21T10:00:00Z"), null),
+            loaded = true,
+        )
+        open("world_shelf")
+        waitFor("screen_shelf")
+        val activity = org.robolectric.Shadows.shadowOf(composeRule.activity)
+        val tagged = { prefix: String ->
+            androidx.compose.ui.test.SemanticsMatcher("tag starting $prefix") {
+                it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith(prefix) == true
+            }
+        }
+
+        // The record: nothing happens.
+        composeRule.onNode(tagged("record_") and !tagged("record_tag_")).performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("shelf_play_ask").fetchSemanticsNodes().isEmpty())
+        assertEquals(null, activity.peekNextStartedActivity())
+
+        // Its tag asks first; "not now" leaves Spotify shut.
+        composeRule.onNode(tagged("record_tag_")).performClick()
+        waitFor("shelf_play_ask")
+        composeRule.onNodeWithText("“Sent by Wren” by Somebody opens in Spotify.").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_dismissive").performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("shelf_play_ask").fetchSemanticsNodes().isEmpty())
+        assertEquals(null, activity.peekNextStartedActivity())
+
+        // Yes opens it.
+        composeRule.onNode(tagged("record_tag_")).performClick()
+        waitFor("shelf_play_ask")
+        composeRule.onNodeWithTag("dialog_confirm").performClick()
+        composeRule.waitUntil(5_000) { activity.peekNextStartedActivity() != null }
+        assertEquals("https://open.spotify.com/track/7GhIk7Il098yCjg4BQjzvb", activity.nextStartedActivity.dataString)
+    }
+
+    @Test
     fun theAtlasShowsPinnedDates() {
         seed(MeetupLog("m1", LocalDate.of(2026, 10, 4), minutes = 150, places = listOf(MeetupPlace("Lodhi Garden", 28.5931, 77.2197)), createdAt = Instant.now()))
         composeRule.onNodeWithTag("our_world_list").performScrollToNode(hasTestTag("world_atlas"))

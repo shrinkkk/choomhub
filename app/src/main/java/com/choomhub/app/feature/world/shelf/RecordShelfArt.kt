@@ -134,15 +134,17 @@ private fun ShelfDisc(modifier: Modifier, label: Color) {
     }
 }
 
-/** The paper tag hung under the shelf on a thread: song, artist, who sent it, and play. */
+/** The paper tag hung under the shelf on a thread: song, artist, who sent it, and play. Tapping it is how you play the record. */
 @Composable
-fun RecordTag(record: ShelfRecord, width: Dp, tilt: Float, modifier: Modifier = Modifier) {
+fun RecordTag(record: ShelfRecord, width: Dp, tilt: Float, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null) {
     Column(modifier.width(width + 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.size(1.dp, 10.dp)) { drawLine(TagPaper.copy(alpha = 0.5f), Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
         Column(
             Modifier
                 .width(width)
                 .rotate(tilt * -0.5f)
+                .clip(RoundedCornerShape(2.dp))
+                .then(if (onTap == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Play ${record.title}", onClick = onTap).testTag("record_tag_${record.id}"))
                 .background(TagPaper, RoundedCornerShape(2.dp))
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -170,16 +172,15 @@ fun RecordTag(record: ShelfRecord, width: Dp, tilt: Float, modifier: Modifier = 
     }
 }
 
-/** One shelf: the records standing on a single plank, their tags hanging below. */
+/** One shelf: the records standing on a single plank, their tags hanging below. The records themselves don't react to taps; their tags do. */
 @Composable
-fun ShelfRow(records: List<ShelfRecord>, recordWidth: Dp, slots: Int, modifier: Modifier = Modifier, tags: Boolean = true, onTap: ((ShelfRecord) -> Unit)? = null) {
+fun ShelfRow(records: List<ShelfRecord>, recordWidth: Dp, slots: Int, modifier: Modifier = Modifier, tags: Boolean = true, onTagTap: ((ShelfRecord) -> Unit)? = null) {
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
             for (i in 0 until slots) {
                 val r = records.getOrNull(i)
                 if (r != null) {
-                    val tap = if (onTap == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Play ${r.title}") { onTap(r) }.testTag("record_${r.id}")
-                    ShelvedRecord(r, recordWidth, if (i % 2 == 0) -3f else 2.5f, tap)
+                    ShelvedRecord(r, recordWidth, if (i % 2 == 0) -3f else 2.5f, Modifier.testTag("record_${r.id}"))
                 } else Box(Modifier.size(recordWidth + 12.dp, 1.dp))
             }
         }
@@ -188,7 +189,9 @@ fun ShelfRow(records: List<ShelfRecord>, recordWidth: Dp, slots: Int, modifier: 
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (i in 0 until slots) {
                     val r = records.getOrNull(i)
-                    if (r != null) RecordTag(r, recordWidth, if (i % 2 == 0) -3f else 2.5f) else Box(Modifier.width(recordWidth + 12.dp))
+                    if (r != null) {
+                        RecordTag(r, recordWidth, if (i % 2 == 0) -3f else 2.5f, onTap = onTagTap?.let { tap -> { tap(r) } })
+                    } else Box(Modifier.width(recordWidth + 12.dp))
                 }
             }
         }

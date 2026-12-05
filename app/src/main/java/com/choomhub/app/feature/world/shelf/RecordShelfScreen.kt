@@ -48,6 +48,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.choomhub.app.core.designsystem.component.InkDialog
 import com.choomhub.app.core.designsystem.component.PillBadge
 import com.choomhub.app.core.designsystem.theme.ChoomHubTextStyles
 import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
@@ -91,6 +92,8 @@ fun RecordShelfScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewMod
         }
     }
     var filter by rememberSaveable { mutableStateOf(ShelfFilter.All) }
+    // The record whose tag was tapped, waiting for a yes before Spotify opens.
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = songs.shownFor(filter)
     val play: (ShelfRecord) -> Unit = { r ->
         songs.firstOrNull { it.key == r.id }?.let { s ->
@@ -108,9 +111,34 @@ fun RecordShelfScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewMod
         partner = partner,
         contentPadding = contentPadding,
         onFilter = { filter = it },
-        onPlay = play,
+        onAskToPlay = { asking = it.id },
         onBack = onBack,
     )
+    asking?.let { records[it] }?.let { r ->
+        PlayOnSpotifyDialog(
+            r,
+            onPlay = {
+                asking = null
+                play(r)
+            },
+            onDismiss = { asking = null },
+        )
+    }
+}
+
+/** Asks before a record on the shelf opens in Spotify. */
+@Composable
+private fun PlayOnSpotifyDialog(record: ShelfRecord, onPlay: () -> Unit, onDismiss: () -> Unit) {
+    InkDialog(
+        title = "Play it on Spotify?",
+        message = if (record.artist.isEmpty()) "“${record.title}” opens in Spotify." else "“${record.title}” by ${record.artist} opens in Spotify.",
+        confirm = "Play on Spotify",
+        onConfirm = onPlay,
+        dismissive = "Not now",
+        onDismissive = onDismiss,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("shelf_play_ask"),
+    ) { ShelvedRecord(record, 64.dp, -3f) }
 }
 
 @Composable
@@ -121,7 +149,7 @@ fun RecordShelfContent(
     partner: String,
     contentPadding: PaddingValues,
     onFilter: (ShelfFilter) -> Unit,
-    onPlay: (ShelfRecord) -> Unit,
+    onAskToPlay: (ShelfRecord) -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = ChoomHubTheme.colors
@@ -160,7 +188,7 @@ fun RecordShelfContent(
                 Spacer(Modifier.height(18.dp))
             }
             items(shelves.size, key = { i -> shelves[i].joinToString { it.id } }) { i ->
-                ShelfRow(shelves[i], 132.dp, PER_SHELF, Modifier.padding(bottom = 26.dp), onTap = onPlay)
+                ShelfRow(shelves[i], 132.dp, PER_SHELF, Modifier.padding(bottom = 26.dp), onTagTap = onAskToPlay)
             }
             if (!loading && shelves.size < 3) {
                 // Empty planks waiting, so a short shelf still looks like a shelf.
