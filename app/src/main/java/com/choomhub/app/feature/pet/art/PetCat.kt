@@ -513,20 +513,24 @@ private fun DrawScope.capeCollar(headAt: Offset, size: Float) {
 }
 
 private fun DrawScope.loaf(expression: CatExpression, build: PetBuild, outfit: Set<PetOutfit> = emptySet()) {
+    // As slim as it is sitting up (only an overfed cat is round).
     val w = when (build) {
-        PetBuild.Kitten -> 24f
-        PetBuild.Cat -> 24f
+        PetBuild.Kitten -> 20f
+        PetBuild.Cat -> 18f
         PetBuild.Chonky -> 42f
     }
-    tail("M${50 + w - 4} 90 C${50 + w + 2} 92 ${50 + w - 6} 96 ${50 - w / 2} 95", 5.5f, seed = 52)
-    val body = svgPath("M${50 - w} 92 C${50 - w - 4} 70 ${50 - w / 2} 52 50 52 C${50 + w / 2} 52 ${50 + w + 4} 70 ${50 + w} 92 Z")
+    tail("M${50 + w - 4} 90 C${50 + w + 6} 92 ${50 + w - 2} 97 ${50 - w / 2} 95", 5f, seed = 52)
+    val body = svgPath("M${50 - w} 93 C${50 - w - 3} 74 ${50 - w / 2} 50 50 50 C${50 + w / 2} 50 ${50 + w + 3} 74 ${50 + w} 93 Z")
     inkFur(body, seed = 53)
     outfit.firstOrNull { it.slot == OutfitSlot.Body }?.let { loafGarment(it, body) }
-    head(if (expression == CatExpression.Happy) CatExpression.Bored else expression, Offset(25f, 18f), 50f)
+    head(if (expression == CatExpression.Happy) CatExpression.Bored else expression, LoafHeadAt, LoafHeadSize)
     listOf(OutfitSlot.Neck, OutfitSlot.Face, OutfitSlot.Head).forEach { slot ->
-        outfit.firstOrNull { it.slot == slot }?.let { wear(it, Offset(25f, 18f), 50f) }
+        outfit.firstOrNull { it.slot == slot }?.let { wear(it, LoafHeadAt, LoafHeadSize) }
     }
 }
+
+private val LoafHeadAt = Offset(26f, 14f)
+private const val LoafHeadSize = 48f
 
 private fun DrawScope.asleep(build: PetBuild) {
     val k = when (build) {
@@ -535,7 +539,7 @@ private fun DrawScope.asleep(build: PetBuild) {
         PetBuild.Chonky -> 1.2f
     }
     scale(k, k, pivot = Offset(50f, 80f)) {
-        val body = union(oval(52f, 68f, 30f, 19f), oval(30f, 62f, 14f, 13f))
+        val body = union(oval(53f, 69f, 26f, 16f), oval(31f, 63f, 13f, 12f))
         inkFur(body, seed = 61)
         // Ears of the tucked head.
         val ears = Path().apply {
@@ -549,7 +553,7 @@ private fun DrawScope.asleep(build: PetBuild) {
         drawArc(Bone.copy(alpha = 0.8f), 20f, 140f, false, Offset(21f, 60f), Size(6f, 3f), style = lid)
         drawArc(Bone.copy(alpha = 0.8f), 20f, 140f, false, Offset(30f, 60f), Size(6f, 3f), style = lid)
         // Tail wrapped round the front, over the nose.
-        tail("M80 78 C78 90 58 90 40 86 C30 84 22 78 18 70", 6f, seed = 63)
+        tail("M77 76 C76 88 58 88 42 85 C32 83 24 78 20 71", 5.5f, seed = 63)
     }
 }
 
@@ -592,9 +596,9 @@ private fun DrawScope.side(build: PetBuild, frame: Int, mode: SideMode) {
             SideMode.Pounce -> Offset(80f, 60f)
         }
         val body = when (mode) {
-            SideMode.Pounce -> svgPath("M18 48 C18 40 28 40 40 46 C52 52 64 56 72 58 C78 60 78 68 72 72 C58 76 36 72 24 64 C19 60 17 54 18 48 Z")
-            SideMode.Eat -> svgPath("M22 50 C22 44 30 42 42 43 C54 44 62 48 68 54 C72 58 72 63 68 66 C58 ${69 + belly} 40 ${69 + belly} 30 65 C24 62 22 56 22 50 Z")
-            SideMode.Walk -> svgPath("M22 52 C22 46 30 44 42 45 C54 46 62 44 68 43 C72 43 74 47 74 52 C74 58 72 62 68 64 C58 ${67 + belly} 40 ${67 + belly} 30 64 C24 62 22 57 22 52 Z")
+            SideMode.Pounce -> svgPath("M18 50 C18 43.6 28 43.6 40 48.4 C52 53.2 64 56.4 72 58 C78 59.6 78 66 72 69.2 C58 72.4 36 69.2 24 62.8 C19 59.6 17 54.8 18 50 Z")
+            SideMode.Eat -> svgPath("M22 50.8 C22 46 30 44.4 42 45.2 C54 46 62 49.2 68 54 C72 57.2 72 61.2 68 63.6 C58 ${66f + belly * 0.8f} 40 ${66f + belly * 0.8f} 30 62.8 C24 60.4 22 55.6 22 50.8 Z")
+            SideMode.Walk -> svgPath("M22 52.4 C22 47.6 30 46 42 46.8 C54 47.6 62 46 68 45.2 C72 45.2 74 48.4 74 52.4 C74 57.2 72 60.4 68 62 C58 ${64.4f + belly * 0.8f} 40 ${64.4f + belly * 0.8f} 30 62 C24 60.4 22 56.4 22 52.4 Z")
         }
         val legs = when (mode) {
             SideMode.Pounce -> listOf(
@@ -602,12 +606,12 @@ private fun DrawScope.side(build: PetBuild, frame: Int, mode: SideMode) {
                 leg(66f, 66f, 72f, 82f, 7f, false), leg(72f, 66f, 78f, 82f, 7f, false),
             )
             SideMode.Eat -> listOf(
-                leg(29f, 56f, 27f - step, ground, 10f, true), leg(36f, 56f, 34f + step, ground, 9f, true),
-                leg(62f, 56f, 64f + step, ground, 6f, false), leg(67f, 56f, 69f - step, ground, 6f, false),
+                leg(29f, 56f, 27f - step, ground, 8f, true), leg(36f, 56f, 34f + step, ground, 7f, true),
+                leg(62f, 56f, 64f + step, ground, 5f, false), leg(67f, 56f, 69f - step, ground, 5f, false),
             )
             SideMode.Walk -> listOf(
-                leg(29f, 55f, 27f + step, ground, 10f, true), leg(36f, 55f, 34f - step, ground, 9f, true),
-                leg(63f, 55f, 65f - step, ground, 6f, false), leg(68f, 55f, 70f + step, ground, 6f, false),
+                leg(29f, 55f, 27f + step, ground, 8f, true), leg(36f, 55f, 34f - step, ground, 7f, true),
+                leg(63f, 55f, 65f - step, ground, 5f, false), leg(68f, 55f, 70f + step, ground, 5f, false),
             )
         }
         when (mode) {
