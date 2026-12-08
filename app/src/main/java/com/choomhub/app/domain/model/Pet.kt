@@ -425,8 +425,7 @@ object PetRules {
             )
             is PetAction.Pet -> {
                 val love = l.getValue(PetNeed.Affection)
-                val bitey = if (PetTrait.Sassy in state.traits) 0.55 else 0.25
-                if (action.zone == 2 && random.nextDouble() < bitey) {
+                if (action.zone == 2 && random.nextDouble() < bellyBiteChance(state)) {
                     return PetOutcome(
                         PetPatch(
                             needs = mapOf(PetNeed.Affection to (love - 3f).coerceAtLeast(0f)),
@@ -804,6 +803,22 @@ object PetRules {
         Trophy("soulmates", "Soulmates", "Both of you have a bond of 300.") { s, _ -> s.myBond >= 300 && s.partnerBond >= 300 },
         Trophy("rich_cat", "Rolling in it", "Saved up 500 coins between you.") { s, _ -> s.myCoins + s.partnerCoins >= 500 },
     )
+
+    /**
+     * How likely a belly rub ends in a (gentle) bite, for you: sassy cats are worse, and the closer
+     * it is to you, the safer the belly. Never quite safe.
+     */
+    fun bellyBiteChance(state: PetState): Double {
+        val base = if (PetTrait.Sassy in state.traits) 0.55 else 0.25
+        val trust = when {
+            state.myBond >= 300 -> 0.3
+            state.myBond >= 150 -> 0.45
+            state.myBond >= 60 -> 0.65
+            state.myBond >= 20 -> 0.85
+            else -> 1.0
+        }
+        return base * trust
+    }
 
     /** Bond levels, by bond points. */
     fun bondLabel(points: Int): String = when {

@@ -93,6 +93,18 @@ class PetRulesTest {
     }
 
     @Test
+    fun `the closer it is to you, the safer the belly, but never quite safe`() {
+        val sassy = cat(traits = listOf(PetTrait.Sassy))
+        assertEquals(0.55, PetRules.bellyBiteChance(sassy), 1e-9)
+        assertEquals(0.25, PetRules.bellyBiteChance(cat()), 1e-9)
+        val chances = listOf(0, 20, 60, 150, 300).map { PetRules.bellyBiteChance(sassy.copy(myBond = it)) }
+        assertEquals(chances.sortedDescending(), chances)
+        assertTrue(chances.last() > 0.0)
+        // It's your own bond that counts, not theirs.
+        assertEquals(0.55, PetRules.bellyBiteChance(sassy.copy(partnerBond = 300)), 1e-9)
+    }
+
+    @Test
     fun `the belly is sometimes a trap`() {
         val s = cat(50f, traits = listOf(PetTrait.Sassy))
         val outcomes = (0 until 40).map { act(s, PetAction.Pet(2), Random(it)) }
