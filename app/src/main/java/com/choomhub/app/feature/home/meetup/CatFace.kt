@@ -20,8 +20,11 @@ import com.choomhub.app.core.designsystem.illustration.splatter
 import com.choomhub.app.core.designsystem.illustration.svgPath
 import com.choomhub.app.core.designsystem.illustration.whisker
 
-/** The cat's moods, from "nothing planned" to "it's today". */
-enum class CatExpression { Crying, Sad, Bored, Hopeful, Happy, Excited, Ecstatic }
+/**
+ * The cat's moods, from "nothing planned" to "it's today". The last three are for being petted:
+ * relaxed into a scratch, and the two halves of a slow blink.
+ */
+enum class CatExpression { Crying, Sad, Bored, Hopeful, Happy, Excited, Ecstatic, Content, SlowBlinkHalf, SlowBlinkShut }
 
 private val Ink = InkPalette.Ink
 private val Bone = InkPalette.Bone
@@ -138,6 +141,25 @@ private fun DrawScope.drawEyes(e: CatExpression) {
             // A soft lower lid, smiling eyes.
             drawArc(Ink, 20f, 140f, true, Offset(x - 10f, y + 3.5f), Size(20f, 10f))
         }
+        CatExpression.Content -> xs.forEachIndexed { i, x ->
+            // Half shut and soft: leaning into a scratch.
+            drawCircle(Bone, 9.5f, Offset(x, y))
+            drawCircle(Ink, 3.4f, Offset(x + if (i == 0) 1.5f else -1f, y + 1f))
+            drawRect(Ink, Offset(x - 11f, y - 11f), Size(22f, 8.5f))
+            drawArc(Bone.copy(alpha = 0.5f), 200f, 140f, false, Offset(x - 9f, y - 4.5f), Size(18f, 5f), style = Stroke(0.7f))
+            drawArc(Ink, 20f, 140f, true, Offset(x - 10f, y + 4.5f), Size(20f, 9f))
+        }
+        CatExpression.SlowBlinkHalf -> xs.forEachIndexed { i, x ->
+            // A slow blink, halfway: the lids come down level, never squeezed.
+            drawCircle(Bone, 9.5f, Offset(x, y))
+            drawCircle(Ink, 3.6f, Offset(x + if (i == 0) 1.5f else -1f, y))
+            drawRect(Ink, Offset(x - 11f, y - 11f), Size(22f, 10.5f))
+            drawArc(Bone.copy(alpha = 0.55f), 200f, 140f, false, Offset(x - 9f, y - 3f), Size(18f, 5f), style = Stroke(0.7f))
+        }
+        CatExpression.SlowBlinkShut -> xs.forEach { x ->
+            // And shut, gently.
+            drawArc(Bone.copy(alpha = 0.85f), 20f, 140f, false, Offset(x - 7f, y + 1f), Size(14f, 6f), style = Stroke(1.4f, cap = StrokeCap.Round))
+        }
         CatExpression.Hopeful -> xs.forEach { x ->
             // Looking up, hoping.
             drawCircle(Bone, 9.5f, Offset(x, y))
@@ -177,7 +199,7 @@ private fun DrawScope.drawMouth(e: CatExpression) {
             drawArc(pale, 0f, 180f, false, Offset(45.5f, 60f), Size(9f, 8f), style = line)
         }
         CatExpression.Excited -> drawArc(pale, 0f, 180f, false, Offset(47.5f, 60.5f), Size(5f, 4.5f), style = line)
-        CatExpression.Happy, CatExpression.Hopeful -> {
+        CatExpression.Happy, CatExpression.Hopeful, CatExpression.Content, CatExpression.SlowBlinkHalf, CatExpression.SlowBlinkShut -> {
             drawArc(pale, 0f, 160f, false, Offset(46f, 60.5f), Size(4f, 3f), style = line)
             drawArc(pale, 20f, 160f, false, Offset(50f, 60.5f), Size(4f, 3f), style = line)
         }

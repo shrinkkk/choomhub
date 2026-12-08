@@ -25,7 +25,7 @@ import com.choomhub.app.feature.home.meetup.CatExpression
 import com.choomhub.app.feature.home.meetup.drawCatFace
 
 /** What the cat is doing. */
-enum class PetPose { Sit, Loaf, Asleep, Walk, Eat, Pounce, Petted, BellyUp, Grooming, Sick }
+enum class PetPose { Sit, Loaf, Asleep, Walk, Eat, Pounce, Petted, BellyUp, Grooming, Sick, Purring }
 
 /** How it's built: it grows from a kitten, and can get chonky if it's overfed. */
 enum class PetBuild { Kitten, Cat, Chonky }
@@ -111,6 +111,10 @@ fun PetCat(
     facingLeft: Boolean = false,
     /** Everything it's wearing (one per slot); [outfit] is added to it. */
     outfits: Set<PetOutfit> = emptySet(),
+    /** Sitting: tips its head this many degrees (towards a finger scratching it). */
+    headTilt: Float = 0f,
+    /** Sitting: purr lines either side, whatever its face is doing (a slow blink). */
+    purring: Boolean = false,
 ) {
     val look = if (outfit == PetOutfit.None) outfits else outfits.filterNot { it.slot == outfit.slot }.toSet() + outfit
     Canvas(modifier) {
@@ -118,16 +122,24 @@ fun PetCat(
         translate((size.width - 100f * s) / 2f, (size.height - 100f * s) / 2f) {
             scale(s, s, pivot = Offset.Zero) {
                 scale(if (facingLeft) -1f else 1f, 1f, pivot = Offset(50f, 50f)) {
-                    drawPetCat(pose, expression, build, look, frame)
+                    drawPetCat(pose, expression, build, look, frame, headTilt, purring)
                 }
             }
         }
     }
 }
 
-internal fun DrawScope.drawPetCat(pose: PetPose, expression: CatExpression, build: PetBuild, outfit: Set<PetOutfit>, frame: Int) {
+internal fun DrawScope.drawPetCat(
+    pose: PetPose,
+    expression: CatExpression,
+    build: PetBuild,
+    outfit: Set<PetOutfit>,
+    frame: Int,
+    headTilt: Float = 0f,
+    purring: Boolean = false,
+) {
     when (pose) {
-        PetPose.Sit -> sitting(expression, build, outfit)
+        PetPose.Sit -> sitting(expression, build, outfit, purr = purring, headTilt = headTilt)
         PetPose.Petted -> sitting(CatExpression.Ecstatic, build, outfit, purr = true)
         PetPose.Grooming -> sitting(CatExpression.Ecstatic, build, outfit, grooming = true)
         PetPose.Sick -> sitting(CatExpression.Sad, build, outfit, sick = true)
@@ -137,6 +149,29 @@ internal fun DrawScope.drawPetCat(pose: PetPose, expression: CatExpression, buil
         PetPose.Eat -> side(build, frame, SideMode.Eat)
         PetPose.Pounce -> side(build, frame, SideMode.Pounce)
         PetPose.BellyUp -> bellyUp(build)
+        PetPose.Purring -> {
+            loaf(expression, build, outfit)
+            purrRipples()
+        }
+    }
+}
+
+/** Being stroked down its back: the purr rippling out either side of the loaf. */
+private fun DrawScope.purrRipples() {
+    val c = Bone.copy(alpha = 0.45f)
+    listOf(Offset(26f, 64f), Offset(74f, 64f), Offset(22f, 76f), Offset(78f, 76f)).forEach { p ->
+        val left = p.x < 50f
+        for (k in 0..1) {
+            drawArc(
+                c,
+                if (left) 140f else -40f,
+                80f,
+                false,
+                Offset(p.x + (if (left) -1 else 1) * k * 2.4f - 2f, p.y - 3f - k),
+                Size(4f + k * 2f, 6f + k * 2f),
+                style = Stroke(0.6f, cap = StrokeCap.Round),
+            )
+        }
     }
 }
 
@@ -202,6 +237,7 @@ private fun DrawScope.sitting(
     purr: Boolean = false,
     grooming: Boolean = false,
     sick: Boolean = false,
+    headTilt: Float = 0f,
 ) {
     val (headSize, headAt, body) = when (build) {
         PetBuild.Kitten -> Triple(
@@ -256,8 +292,12 @@ private fun DrawScope.sitting(
     val legHalf = if (build == PetBuild.Cat) 3f else 4f
     outfit.firstOrNull { it.slot == OutfitSlot.Body }?.let { garment(it, body, legXs, legHalf, legTop, headAt, headSize) }
     outfit.firstOrNull { it.slot == OutfitSlot.Feet }?.let { footwear(it, legXs.filterIndexed { i, _ -> !(grooming && i == 1) }, legHalf) }
-    if (PetOutfit.Hoodie in outfit) hood(headAt, headSize)
-    head(expression, headAt, headSize)
+    // The head (and whatever's on it) tips from the neck.
+    val neck = Offset(headAt.x + headSize / 2f, headAt.y + headSize * 0.9f)
+    rotate(headTilt, neck) {
+        if (PetOutfit.Hoodie in outfit) hood(headAt, headSize)
+        head(expression, headAt, headSize)
+    }
     if (grooming) {
         // A front paw up at the mouth (its edge catching the light), and a little pink tongue.
         val mouth = Offset(headAt.x + headSize * 0.5f, headAt.y + headSize * 0.62f)
@@ -270,8 +310,11 @@ private fun DrawScope.sitting(
         drawPath(paw, Bone.copy(alpha = 0.35f), style = Stroke(0.6f))
         drawArc(Tongue, 0f, 180f, true, Offset(mouth.x - 2.5f, mouth.y - 1f), Size(5f, 5f))
     }
-    listOf(OutfitSlot.Neck, OutfitSlot.Face, OutfitSlot.Head).forEach { slot ->
-        outfit.firstOrNull { it.slot == slot }?.let { wear(it, headAt, headSize) }
+    outfit.firstOrNull { it.slot == OutfitSlot.Neck }?.let { wear(it, headAt, headSize) }
+    rotate(headTilt, neck) {
+        listOf(OutfitSlot.Face, OutfitSlot.Head).forEach { slot ->
+            outfit.firstOrNull { it.slot == slot }?.let { wear(it, headAt, headSize) }
+        }
     }
     if (purr) {
         // Purr lines either side.
