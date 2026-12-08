@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,6 +21,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.choomhub.app.core.designsystem.theme.ChoomHubTheme
 import com.choomhub.app.core.designsystem.theme.LocalAmbientMotionEnabled
@@ -190,9 +193,41 @@ class PetHouseScreenTest {
         show(cat(40f) { copy(partnerPettingAt = now.minusSeconds(5)) })
         open("pet")
         shot("pet_panel_pet", dialog())
-        rule.onNodeWithTag("pet_zone_0").performClick()
+        // A stroke across its head.
+        rule.onNodeWithTag("pet_petting_cat").performTouchInput { swipe(Offset(width * 0.3f, height * 0.2f), Offset(width * 0.7f, height * 0.22f)) }
         assertEquals(1, pet.count("double_purrs"))
         assertTrue(level(PetNeed.Affection) > 60f)
+    }
+
+    @Test
+    fun whereYourFingerIsDecidesThePart() {
+        assertEquals(0, pettingZone(0.1f))
+        assertEquals(1, pettingZone(0.6f))
+        assertEquals(2, pettingZone(0.9f))
+    }
+
+    @Test
+    fun aTapIsNotAStroke() {
+        show(cat(40f))
+        open("pet")
+        rule.onNodeWithTag("pet_petting_cat").performClick()
+        assertEquals(0, pet.count("pets"))
+    }
+
+    @Test
+    fun restingAFingerOnItGetsASlowBlinkAndNothingElse() {
+        show(cat(60f))
+        open("pet")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("pet_petting_cat").performTouchInput { down(Offset(width * 0.5f, height * 0.3f)) }
+        rule.mainClock.advanceTimeBy(2_700)
+        rule.onNodeWithTag("pet_slow_blink").assertExists()
+        rule.onNodeWithTag("pet_petting_cat").performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        // Just a moment between you: no pets counted, no coins.
+        assertEquals(0, pet.count("pets"))
+        assertEquals(120, pet.myCoins)
     }
 
     @Test

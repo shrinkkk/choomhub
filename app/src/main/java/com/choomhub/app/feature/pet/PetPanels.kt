@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,7 +46,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.choomhub.app.core.designsystem.component.ChoomHubPrimaryButton
@@ -334,17 +339,55 @@ private fun PettingPanel(ui: PetUi, onAct: (PetAction) -> PetOutcome, onDismiss:
     val colors = ChoomHubTheme.colors
     val spacing = ChoomHubTheme.spacing
     val density = LocalDensity.current
+    val boxSize = 220.dp
+    val boxPx = with(density) { boxSize.toPx() }
     var result by remember { mutableStateOf<String?>(null) }
     var purring by remember { mutableIntStateOf(0) }
     var bitten by remember { mutableIntStateOf(0) }
     val hearts = remember { mutableStateListOf<Offset>() }
+    // Where your finger is on it right now (null: not touching), and how many times it's moved.
+    var finger by remember { mutableStateOf<Offset?>(null) }
+    var moves by remember { mutableIntStateOf(0) }
+    // A slow blink: 0 none, 1 lids halfway, 2 shut.
+    var blinks by remember { mutableIntStateOf(0) }
+    var blink by remember { mutableIntStateOf(0) }
+    // How it reacts to a stroke (pleased, or a bite) shows for a moment, then it settles.
+    var pleased by remember { mutableStateOf(false) }
+    var biting by remember { mutableStateOf(false) }
     LaunchedEffect(purring) {
         if (purring > 0) {
+            pleased = true
             delay(1_400)
             hearts.clear()
+            pleased = false
         }
     }
-    LaunchedEffect(bitten) { if (bitten > 0) delay(900) }
+    LaunchedEffect(bitten) {
+        if (bitten > 0) {
+            biting = true
+            delay(900)
+            biting = false
+        }
+    }
+    // Rest a finger on it, still, and after a moment it slowly blinks back. Just a moment: no reward.
+    val resting = finger?.let { pettingZone(it.y / boxPx) != 2 } == true
+    LaunchedEffect(resting, moves) {
+        if (resting) {
+            delay(SLOW_BLINK_AFTER_MS)
+            blinks++
+        }
+    }
+    LaunchedEffect(blinks) {
+        if (blinks > 0) {
+            blink = 1
+            delay(350)
+            blink = 2
+            delay(1_200)
+            blink = 1
+            delay(300)
+            blink = 0
+        }
+    }
     fun stroke(zone: Int, at: Offset?) {
         val o = onAct(PetAction.Pet(zone))
         result = o.message
@@ -364,34 +407,82 @@ private fun PettingPanel(ui: PetUi, onAct: (PetAction) -> PetOutcome, onDismiss:
         }
         Box(
             Modifier
-                .size(220.dp)
+                .size(boxSize)
                 .pointerInput(Unit) {
-                    var start = Offset.Zero
-                    var travelled = 0f
-                    detectDragGestures(
-                        onDragStart = {
-                            start = it
-                            travelled = 0f
-                        },
-                        onDrag = { change, drag -> travelled += hypot(drag.x, drag.y); change.consume() },
-                        onDragEnd = {
-                            if (travelled > with(density) { 40.dp.toPx() }) {
-                                val f = start.y / size.height
-                                stroke(if (f < 0.45f) 0 else if (f < 0.72f) 1 else 2, start)
+                    val minStroke = 40.dp.toPx()
+                    val still = 6.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val start = down.position
+                        var last = start
+                        var sinceMove = Offset.Zero
+                        var travelled = 0f
+                        finger = start
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val step = change.position - last
+                            travelled += hypot(step.x, step.y)
+                            sinceMove += step
+                            // Small wobbles don't count as moving (they'd keep putting off the blink).
+                            if (hypot(sinceMove.x, sinceMove.y) > still) {
+                                sinceMove = Offset.Zero
+                                moves++
                             }
-                        },
-                    )
+                            last = change.position
+                            finger = last
+                            change.consume()
+                        }
+                        finger = null
+                        if (travelled > minStroke) stroke(pettingZone(start.y / size.height), start)
+                    }
+                }
+                .semantics {
+                    customActions = listOf("head", "back", "belly").mapIndexed { i, part ->
+                        CustomAccessibilityAction("Stroke its $part") {
+                            stroke(i, null)
+                            true
+                        }
+                    }
                 }
                 .testTag("pet_petting_cat"),
         ) {
-            PetCat(
-                if (purring > 0 && bitten == 0) PetPose.Petted else PetPose.Sit,
-                Modifier.fillMaxSize(),
-                expression = if (bitten > 0) CatExpression.Excited else petExpression(ui.pet, ui.now),
-                build = ui.build(),
-                outfits = ui.look(),
-            )
+            val touching = finger
+            val zone = touching?.let { pettingZone(it.y / boxPx) }
+            val tilt = if ((touching?.x ?: 0f) > boxPx / 2f) HEAD_TILT else -HEAD_TILT
+            when {
+                biting -> PetCat(PetPose.Sit, Modifier.fillMaxSize(), expression = CatExpression.Excited, build = ui.build(), outfits = ui.look())
+                blink > 0 -> PetCat(
+                    PetPose.Sit,
+                    Modifier.fillMaxSize(),
+                    expression = if (blink == 1) CatExpression.SlowBlinkHalf else CatExpression.SlowBlinkShut,
+                    build = ui.build(),
+                    outfits = ui.look(),
+                    purring = blink == 2,
+                )
+                // A scratch on the head: it tips into your finger.
+                zone == 0 -> PetCat(
+                    PetPose.Sit,
+                    Modifier.fillMaxSize(),
+                    expression = CatExpression.Content,
+                    build = ui.build(),
+                    outfits = ui.look(),
+                    headTilt = tilt,
+                )
+                // Along its back: it melts into a loaf and purrs.
+                zone == 1 -> PetCat(PetPose.Purring, Modifier.fillMaxSize(), expression = CatExpression.SlowBlinkHalf, build = ui.build(), outfits = ui.look())
+                // Going for the belly: it rolls over (a trap, sometimes).
+                zone == 2 -> PetCat(PetPose.BellyUp, Modifier.fillMaxSize(), build = ui.build())
+                pleased -> PetCat(PetPose.Petted, Modifier.fillMaxSize(), build = ui.build(), outfits = ui.look())
+                else -> PetCat(PetPose.Sit, Modifier.fillMaxSize(), expression = petExpression(ui.pet, ui.now), build = ui.build(), outfits = ui.look())
+            }
+            if (blink > 0) Box(Modifier.size(0.dp).testTag("pet_slow_blink"))
             Canvas(Modifier.fillMaxSize()) {
+                // Your finger, as a soft glow.
+                touching?.let { f ->
+                    drawCircle(colors.bone.copy(alpha = 0.08f), 26f, f)
+                    drawCircle(colors.bone.copy(alpha = 0.16f), 14f, f)
+                }
                 hearts.forEach { h ->
                     val c = Offset(h.x, h.y - 30f)
                     drawCircle(colors.pink.copy(alpha = 0.8f), 9f, c + Offset(-6f, 0f))
@@ -406,7 +497,7 @@ private fun PettingPanel(ui: PetUi, onAct: (PetAction) -> PetOutcome, onDismiss:
                         colors.pink.copy(alpha = 0.8f),
                     )
                 }
-                if (bitten > 0) {
+                if (biting) {
                     // Chomp marks.
                     val c = Offset(size.width * 0.5f, size.height * 0.82f)
                     for (i in -1..1) drawLine(colors.tomato, c + Offset(i * 14f - 5f, -8f), c + Offset(i * 14f + 5f, 8f), 4f, StrokeCap.Round)
@@ -414,14 +505,20 @@ private fun PettingPanel(ui: PetUi, onAct: (PetAction) -> PetOutcome, onDismiss:
             }
         }
         ResultLine(result)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-            listOf("Head", "Back", "Belly").forEachIndexed { i, label ->
-                ChoomHubSecondaryButton(label, { stroke(i, null) }, Modifier.weight(1f).testTag("pet_zone_$i"), compact = true)
-            }
-        }
+        Text("or rest a finger on it, and wait", style = MaterialTheme.typography.bodySmall, color = colors.textFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         DoneButton(onDismiss)
     }
 }
+
+/** Which part a finger's on, from how far down the cat it is (0..1): head 0, back 1, belly 2. */
+internal fun pettingZone(fraction: Float): Int = when {
+    fraction < 0.45f -> 0
+    fraction < 0.72f -> 1
+    else -> 2
+}
+
+private const val SLOW_BLINK_AFTER_MS = 2_500L
+private const val HEAD_TILT = 12f
 
 // --- Brushing ---
 
